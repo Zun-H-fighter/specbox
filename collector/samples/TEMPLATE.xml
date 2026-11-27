@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 공고 1개 = 파일 1개 (예: samples/S001.xml). 비어 있는 값은 태그째 지워도 됨 -->
+<wantedDtl>
+  <!-- 공고 주소의 wantedAuthNo 값. 원문 링크가 이걸로 만들어짐 -->
+  <wantedAuthNo></wantedAuthNo>
+  <corpInfo>
+    <corpNm></corpNm>                      <!-- 회사명 -->
+    <busiSize></busiSize>                  <!-- 회사규모 (예: 중소기업) -->
+    <indTpCdNm></indTpCdNm>                <!-- 업종 -->
+  </corpInfo>
+  <wantedInfo>
+    <wantedTitle></wantedTitle>            <!-- 구인제목 -->
+    <jobsNm></jobsNm>                      <!-- 모집직종 -->
+    <jobCont></jobCont>                    <!-- 직무내용: 원문 그대로, 줄바꿈 OK -->
+    <receiptCloseDt></receiptCloseDt>      <!-- 접수마감일: 20261215 또는 '채용시까지' 그대로 -->
+    <empTpNm></empTpNm>                    <!-- 고용형태 (예: 정규직) -->
+    <enterTpNm></enterTpNm>                <!-- 경력조건 (예: 신입) -->
+    <enterTpCd></enterTpCd>                <!-- N 신입 / E 경력 / Z 관계없음 -->
+    <eduNm></eduNm>                        <!-- 학력 -->
+    <major></major>                        <!-- 전공 -->
+    <forLang></forLang>                    <!-- 외국어 (예: TOEIC 700점 이상) -->
+    <certificate></certificate>            <!-- 자격면허 -->
+    <compAbl></compAbl>                    <!-- 컴퓨터활용능력 -->
+    <pfCond></pfCond>                      <!-- 우대조건 -->
+    <etcPfCond></etcPfCond>                <!-- 기타우대조건 -->
+    <selMthd></selMthd>                    <!-- 전형방법 -->
+    <rcptMthd></rcptMthd>                  <!-- 접수방법 -->
+    <submitDoc></submitDoc>                <!-- 제출서류: ★ 원문 문장 그대로 (파서 테스트 핵심) -->
+    <workRegion></workRegion>              <!-- 근무예정지 -->
+    <keywordList>
+      <srchKeywordNm></srchKeywordNm>      <!-- 공고에 붙은 키워드, 여러 개면 줄 복사 -->
+    </keywordList>
+    <jobsCd></jobsCd>                      <!-- 직종코드 (모르면 비워 둠, 공통코드 API 되면 채움) -->
+  </wantedInfo>
+</wantedDtl>

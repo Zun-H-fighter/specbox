@@ -1,0 +1,177 @@
+"""
+스펙박스 공고 수집기 (공공기관 채용정보 조회서비스, data.go.kr 15125273)
+
+흐름: 목록 조회(페이지 반복) → 새 sn만 골라서 → (필요하면 상세 조회) → 정규화 → postings upsert
+하루 트래픽 한도: 목록 1,000 / 상세 1,000  → 이미 DB에 있는 sn은 상세를 다시 부르지 않는다 (증분 수집)
+
+TODO 번호 순서대로 채우면 됨. 막히면 번호로 물어보기.
+"""
+import os
+import re
+import json
+import time
+from pathlib import Path
+from datetime import datetime
+
+import requests
+import pymysql
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+
+BASE = "https://apis.data.go.kr/1051000/recruitment"
+KEY = os.environ["DATA_GO_KR_KEY"]          # 없으면 바로 KeyError로 죽는 게 맞음 (조용히 넘어가지 않게)
+
+# 추천 대상 필터 (코드정의서 참조)
+LIST_FILTER = {
+    "ongoingYn": "Y",
+    "ncsCdLst": "R600020",    # 정보통신
+    "recrutSe": "R2010",      # 신입
+    "replmprYn": "N",         # 대체인력 제외
+}
+PAGE_SIZE = 100               # 한 번에 많이 받아서 호출 수 줄이기
+
+
+# ---------------------------------------------------------------- API 호출
+
+def call(path: str, params: dict) -> dict:
+    """
+    TODO A-0: API 호출 + 에러 처리
+      - serviceKey, resultType=json 붙여서 GET (timeout 10초)
+      - HTTP 200이 아니거나 body의 resultCode != 200 이면 예외 발생
+        (예외 메시지에 resultMsg 포함, 키는 절대 로그에 찍지 말 것)
+      - 네트워크 에러는 최대 3번 재시도 (time.sleep(2**i))
+    학습 포인트: 공공 API는 HTTP 200인데 body에 에러를 담아 주는 경우가 많다.
+    """
+    raise NotImplementedError
+
+
+def fetch_list_all() -> list[dict]:
+    """
+    TODO A-1: 목록 전체 페이지 수집
+      - pageNo=1부터 numOfRows=PAGE_SIZE로 호출
+      - totalCount 보고 마지막 페이지까지 반복
+      - 목록 응답은 result가 list, 상세는 dict 였음 → 둘 다 처리
+      - 호출 횟수를 세서 리턴 (보고서용 로그: "목록 N회 호출, 공고 M건")
+    """
+    raise NotImplementedError
+
+
+def fetch_detail(sn: int) -> dict:
+    """
+    TODO A-2: 상세 조회
+      - /detail?sn=... 호출, result(dict) 리턴
+      - 목록 응답에 files/steps가 이미 채워져 있으면 이 함수는 안 불러도 됨
+        → alio_list.json 확인해서 결정하고, 결정 이유를 주석으로 남길 것
+    """
+    raise NotImplementedError
+
+
+# ---------------------------------------------------------------- 정규화
+
+def clean_text(s: str | None) -> str | None:
+    """
+    TODO A-3: 원문 텍스트 정리
+      - \\r\\n → \\n
+      - 줄 머리 "0 " (원래 ○ 기호가 깨진 것으로 보임) → "• "
+      - 앞뒤 공백 제거, 빈 문자열이면 None
+    """
+    raise NotImplementedError
+
+
+def parse_ymd(s: str | None):
+    """
+    TODO A-4: "20261201" → date 객체 (응답은 YYYYMMDD, 요청은 YYYY-MM-DD 라서 헷갈리기 쉬움)
+    """
+    raise NotImplementedError
+
+
+def to_posting(item: dict) -> dict:
+    """
+    TODO A-5: API item → postings 행(dict)
+      매핑표는 팀 문서 참고. 핵심:
+        source='alio', source_id=recrutPblntSn, dedup_key=f"alio:{recrutPblntSn}"
+        org_name=instNm, title=recrutPbancTtl, source_url=srcUrl
+        deadline=parse_ymd(pbancEndYmd), opened_on=parse_ymd(pbancBgngYmd)
+        ncs_codes / region_codes / edu_codes / hire_type_codes = 코드 문자열 그대로 (쉼표 구분)
+        ncs_names = ncsCdNmLst  (추천 임베딩 입력에 씀)
+        qualification_raw=clean_text(aplyQlfcCn)
+        preference_raw=clean_text(prefCn), preference_tags=prefCondCn
+        process_raw=clean_text(scrnprcdrMthdExpln)
+        headcount=recrutNope
+        files_json=json.dumps(files)   # 공고문(A)/입사지원서(B)/직무기술서(C) 링크
+        raw_json=json.dumps(item)      # 원문 통째로 보관 (나중에 필드 추가돼도 재파싱 가능)
+    """
+    raise NotImplementedError
+
+
+# ---------------------------------------------------------------- 제출서류 후보 추출
+
+# 체크리스트 "자동 후보". 공고문(HWP) 안의 진짜 제출서류 목록은 사용자가 보정한다.
+DOC_RULES = [
+    # (정규식, 체크리스트 항목 이름, doc_type)
+    # TODO A-6: 아래 예시 보고 규칙 채우기
+    #   - "기사|산업기사|기능사|기능장|기술사" 가 들어간 자격증 이름 → "{자격증명} 자격증 사본", license
+    #   - "경력증명서|경력자" → "경력증명서", career
+    #   - "TOEIC|토익|TEPS|OPIc|토스|TOEIC Speaking" → 해당 어학 성적표, language
+    #   - "졸업\\s*\\(?\\s*예정|졸업\\S*\\s*증명" → "졸업(예정)증명서", education
+    #   - "취업지원대상자" (우대) → "취업지원대상자 증명서 (해당자)", extra
+]
+
+
+def extract_required_docs(posting: dict) -> list[dict]:
+    """
+    TODO A-7: qualification_raw + preference_raw + process_raw 를 합쳐서 DOC_RULES 적용
+      - 결과는 팀 문서의 required_docs JSON 형식 그대로:
+          [{"name": "...", "doc_type": "...", "source": "auto", "evidence": "매칭된 원문 한 줄"}]
+      - 같은 name은 한 번만
+      - evidence를 남기는 이유: 화면에서 "왜 이 서류가 필요하다고 했는지" 보여 주려고
+    예상 결과 (sn=307319): 에너지관리기사 등 자격증 사본(택1), 경력증명서, 취업지원대상자 증명서(해당자)
+    """
+    raise NotImplementedError
+
+
+# ---------------------------------------------------------------- DB
+
+def get_conn():
+    return pymysql.connect(
+        host=os.environ["DB_HOST"], port=int(os.environ.get("DB_PORT", 3306)),
+        user=os.environ["DB_USER"], password=os.environ["DB_PASSWORD"],
+        database=os.environ["DB_NAME"], charset="utf8mb4", autocommit=False,
+    )
+
+
+def known_source_ids(conn) -> set[int]:
+    """
+    TODO A-8: postings에서 source='alio'인 source_id 전부 set으로
+      → 이미 있는 공고는 상세 호출 건너뛰기 (트래픽 한도 대비)
+    """
+    raise NotImplementedError
+
+
+def upsert_posting(conn, p: dict):
+    """
+    TODO A-9: INSERT ... ON DUPLICATE KEY UPDATE (dedup_key UNIQUE 기준)
+      - 마감일·제목·원문이 바뀌면 갱신, created_at은 유지
+      - 두 번 돌려도 행 수가 안 늘어나는 걸 보고서에 캡처 (멱등성 증거)
+    """
+    raise NotImplementedError
+
+
+# ---------------------------------------------------------------- main
+
+def main():
+    """
+    TODO A-10: 전체 흐름 + 타이밍 로그
+      t0 → fetch_list_all → known_source_ids로 신규/기존 나누기
+         → (필요 시) 신규만 fetch_detail → to_posting → extract_required_docs → upsert
+         → commit
+      마지막에 한 줄 요약 출력:
+        "[collector] list_calls=1 detail_calls=3 new=3 updated=4 elapsed=1.8s"
+      이 로그가 나중에 Worker ASG 스케줄 스케일링 근거(배치 시간)로 들어감
+    """
+    raise NotImplementedError
+
+
+if __name__ == "__main__":
+    main()
