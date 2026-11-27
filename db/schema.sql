@@ -10,22 +10,32 @@ CREATE TABLE users (
 
 CREATE TABLE postings (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
-  source ENUM('worknet', 'sample') NOT NULL,
-  source_id VARCHAR(100) NOT NULL,
-  company VARCHAR(200) NOT NULL,
-  title VARCHAR(300) NOT NULL,
-  deadline DATE,
-  deadline_raw VARCHAR(50),
-  jobs_cd VARCHAR(20),
-  enter_tp_cd CHAR(1),
-  requirements_text TEXT,
-  preferred_text TEXT,
-  submit_doc_raw TEXT,
-  required_docs JSON,
-  keywords JSON,
-  url VARCHAR(500),
+  source ENUM('alio', 'sample') NOT NULL,          -- alio = 공공기관 채용정보 API, sample = 손으로 넣은 공고
+  source_id BIGINT NOT NULL,                       -- recrutPblntSn (공시 일련번호)
+  org_name VARCHAR(100) NOT NULL,                  -- instNm
+  title VARCHAR(300) NOT NULL,                     -- recrutPbancTtl
+  source_url VARCHAR(500),                         -- srcUrl (원문 공고로 이동 버튼)
+  opened_on DATE,                                  -- pbancBgngYmd
+  deadline DATE,                                   -- pbancEndYmd
+  headcount INT,                                   -- recrutNope
+  ncs_codes VARCHAR(200),                          -- ncsCdLst 'R600011,R600020'
+  ncs_names VARCHAR(300),                          -- ncsCdNmLst '경비.청소,정보통신'
+  region_codes VARCHAR(200),                       -- workRgnLst
+  edu_codes VARCHAR(100),                          -- acbgCondLst
+  hire_type_codes VARCHAR(100),                    -- hireTypeLst
+  recrut_se VARCHAR(10),                           -- recrutSe (R2010 신입)
+  qualification_raw TEXT,                          -- aplyQlfcCn 응시자격
+  preference_raw TEXT,                             -- prefCn 우대사항 원문
+  preference_tags VARCHAR(500),                    -- prefCondCn 우대 대상 요약
+  process_raw TEXT,                                -- scrnprcdrMthdExpln 전형 방법
+  files JSON,                                      -- 첨부파일 [{name, type(A/B/C/Z), url}]
+  required_docs JSON,                              -- 제출서류 자동 후보 (팀 문서 양식)
+  keywords JSON,                                   -- 키워드 칩
+  raw_json JSON NOT NULL,                          -- API 원문 통째로
   collected_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE KEY uq_postings_source (source, source_id)
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_postings_source (source, source_id),
+  INDEX idx_postings_deadline (deadline)
 ) DEFAULT CHARSET = utf8mb4;
 
 CREATE TABLE recommendations (
@@ -70,9 +80,13 @@ CREATE TABLE checklist_items (
   application_id BIGINT NOT NULL,
   doc_type ENUM('resume', 'enrollment', 'graduation', 'graduation_expected', 'transcript',
                 'english_score', 'english_speaking', 'certificate', 'portfolio', 'other') NOT NULL,
+  label VARCHAR(200) NOT NULL,                     -- 화면에 보이는 이름
   `rule` JSON,
+  origin ENUM('auto', 'user') NOT NULL DEFAULT 'auto',   -- auto = required_docs에서 복사, user = 사용자가 추가
+  optional BOOLEAN NOT NULL DEFAULT FALSE,         -- 해당자만 (가점 증빙 등)
+  evidence TEXT,                                   -- 자동 후보의 근거 문장
   document_id BIGINT,
-  state ENUM('ready', 'missing', 'reissue_needed', 'retest_needed') NOT NULL DEFAULT 'missing',
+  state ENUM('ready', 'missing', 'reissue_needed', 'retest_needed', 'excluded') NOT NULL DEFAULT 'missing',
   FOREIGN KEY (application_id) REFERENCES applications (id),
   FOREIGN KEY (document_id) REFERENCES documents (id)
 ) DEFAULT CHARSET = utf8mb4;

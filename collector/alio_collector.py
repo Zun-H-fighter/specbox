@@ -61,8 +61,8 @@ def fetch_detail(sn: int) -> dict:
     """
     TODO A-2: 상세 조회
       - /detail?sn=... 호출, result(dict) 리턴
-      - 목록 응답에 files/steps가 이미 채워져 있으면 이 함수는 안 불러도 됨
-        → alio_list.json 확인해서 결정하고, 결정 이유를 주석으로 남길 것
+      - 확인 결과(2026-11-27): 목록 응답의 files/steps는 빈 배열 → 첨부파일은 상세에서만 옴
+        → 새 공고(DB에 없는 sn)만 상세 호출. 기존 공고는 목록 값으로만 갱신
     """
     raise NotImplementedError
 
@@ -90,7 +90,7 @@ def to_posting(item: dict) -> dict:
     """
     TODO A-5: API item → postings 행(dict)
       매핑표는 팀 문서 참고. 핵심:
-        source='alio', source_id=recrutPblntSn, dedup_key=f"alio:{recrutPblntSn}"
+        source='alio', source_id=recrutPblntSn   (UNIQUE(source, source_id)가 중복 방지)
         org_name=instNm, title=recrutPbancTtl, source_url=srcUrl
         deadline=parse_ymd(pbancEndYmd), opened_on=parse_ymd(pbancBgngYmd)
         ncs_codes / region_codes / edu_codes / hire_type_codes = 코드 문자열 그대로 (쉼표 구분)
@@ -99,7 +99,9 @@ def to_posting(item: dict) -> dict:
         preference_raw=clean_text(prefCn), preference_tags=prefCondCn
         process_raw=clean_text(scrnprcdrMthdExpln)
         headcount=recrutNope
-        files_json=json.dumps(files)   # 공고문(A)/입사지원서(B)/직무기술서(C) 링크
+        recrut_se=recrutSe, edu_codes=acbgCondLst, hire_type_codes=hireTypeLst, region_codes=workRgnLst
+        files=json.dumps([{name: atchFileNm, type: atchFileType, url: url}, ...])
+              # A 공고문 / B 입사지원서 / C 직무기술서 / Z 기타
         raw_json=json.dumps(item)      # 원문 통째로 보관 (나중에 필드 추가돼도 재파싱 가능)
     """
     raise NotImplementedError
@@ -108,23 +110,31 @@ def to_posting(item: dict) -> dict:
 # ---------------------------------------------------------------- 제출서류 후보 추출
 
 # 체크리스트 "자동 후보". 공고문(HWP) 안의 진짜 제출서류 목록은 사용자가 보정한다.
+# doc_type은 documents.doc_type ENUM 값만 쓴다 (팀 문서 '상태값' 표).
 DOC_RULES = [
-    # (정규식, 체크리스트 항목 이름, doc_type)
-    # TODO A-6: 아래 예시 보고 규칙 채우기
-    #   - "기사|산업기사|기능사|기능장|기술사" 가 들어간 자격증 이름 → "{자격증명} 자격증 사본", license
-    #   - "경력증명서|경력자" → "경력증명서", career
-    #   - "TOEIC|토익|TEPS|OPIc|토스|TOEIC Speaking" → 해당 어학 성적표, language
-    #   - "졸업\\s*\\(?\\s*예정|졸업\\S*\\s*증명" → "졸업(예정)증명서", education
-    #   - "취업지원대상자" (우대) → "취업지원대상자 증명서 (해당자)", extra
+    # (doc_type, 정규식)  — 위에서부터 먼저 맞는 것. 고용24용 fetch_posting.py에서 옮겨 온 것
+    ("graduation_expected", r"졸업\s*\(?\s*예정"),
+    ("graduation", r"졸업\S*\s*증명"),
+    ("transcript", r"성적\s*증명"),
+    ("english_speaking", r"OPIc|오픽|토익\s*스피킹|TOEIC\s*Speaking|토스"),
+    ("english_score", r"TOEIC|토익|TOEFL|토플|TEPS|텝스"),
+    # TODO A-6: 아래 규칙 3개 추가
+    #   - 자격증 이름 목록: r"[가-힣]+(?:기사|산업기사|기능사|기능장|기술사)" 를 findall 해서
+    #       certificate 1개 항목으로 묶기 → rule {"any_of_names": [...]}, label "국가기술자격증 사본 (택1)"
+    #       (sn=307319: 에너지관리기사, 공조냉동기계기사 … 13개 → 항목 1개)
+    #   - "경력증명서" → other, rule {"text": "경력증명서"}
+    #   - "취업지원대상자" (preference_raw) → other, optional=True, label "취업지원대상자 증명서 (해당자)"
 ]
 
 
 def extract_required_docs(posting: dict) -> list[dict]:
     """
     TODO A-7: qualification_raw + preference_raw + process_raw 를 합쳐서 DOC_RULES 적용
-      - 결과는 팀 문서의 required_docs JSON 형식 그대로:
-          [{"name": "...", "doc_type": "...", "source": "auto", "evidence": "매칭된 원문 한 줄"}]
-      - 같은 name은 한 번만
+      - 결과는 팀 문서의 required_docs 양식 그대로:
+          [{"doc_type": "certificate", "label": "국가기술자격증 사본 (택1)",
+            "rule": {"any_of_names": ["에너지관리기사", ...]}, "optional": false,
+            "evidence": "매칭된 원문 한 줄"}]
+      - 같은 (doc_type, label)은 한 번만
       - evidence를 남기는 이유: 화면에서 "왜 이 서류가 필요하다고 했는지" 보여 주려고
     예상 결과 (sn=307319): 에너지관리기사 등 자격증 사본(택1), 경력증명서, 취업지원대상자 증명서(해당자)
     """
@@ -151,7 +161,7 @@ def known_source_ids(conn) -> set[int]:
 
 def upsert_posting(conn, p: dict):
     """
-    TODO A-9: INSERT ... ON DUPLICATE KEY UPDATE (dedup_key UNIQUE 기준)
+    TODO A-9: INSERT ... ON DUPLICATE KEY UPDATE (UNIQUE(source, source_id) 기준)
       - 마감일·제목·원문이 바뀌면 갱신, created_at은 유지
       - 두 번 돌려도 행 수가 안 늘어나는 걸 보고서에 캡처 (멱등성 증거)
     """
