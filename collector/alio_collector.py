@@ -153,21 +153,61 @@ DOC_RULES = [
     #   - "취업지원대상자" (preference_raw) → other, optional=True, label "취업지원대상자 증명서 (해당자)"
 ]
 
+DOC_LABELS = {
+    "graduation_expected": "졸업(예정)증명서",
+    "graduation": "졸업증명서",
+    "transcript": "성적증명서",
+    "english_speaking": "어학 말하기 성적표",
+    "english_score": "어학 성적표",
+}
+CERT_PATTERN = r"[가-힣]+(?:기사|산업기사|기능사|기능장|기술사)"
+
+def find_line(text: str, pattern: str) -> str | None: # text를 줄로 나눠서 keyword가 들어있는 첫 줄을 strip해서 반환
+    for line in text.splitlines():
+        if re.search(pattern, line, re.I):
+            return line.strip()
+    return None 
+
+def make_doc(doc_type, label, evidence, rule=None, optional=False) -> dict:
+    return {"doc_type": doc_type, "label": label, "rule": rule or {},
+            "optional": optional, "evidence": evidence}
 
 def extract_required_docs(posting: dict) -> list[dict]:
-    """
-    TODO A-7: qualification_raw + preference_raw + process_raw 를 합쳐서 DOC_RULES 적용
-      - 결과는 팀 문서의 required_docs 양식 그대로:
-          [{"doc_type": "certificate", "label": "국가기술자격증 사본 (택1)",
-            "rule": {"any_of_names": ["에너지관리기사", ...]}, "optional": false,
-            "evidence": "매칭된 원문 한 줄"}]
-      - 같은 (doc_type, label)은 한 번만
-      - evidence를 남기는 이유: 화면에서 "왜 이 서류가 필요하다고 했는지" 보여 주려고
-    예상 결과 (sn=307319): 에너지관리기사 등 자격증 사본(택1), 경력증명서, 취업지원대상자 증명서(해당자)
-    """
-    raise NotImplementedError
+    qual = posting.get("qualification_raw") or ""
+    pref = posting.get("preference_raw") or ""
+    proc = posting.get("process_raw") or ""
+    docs = []
 
+    # 자격증: 괄호 덩어리 지우고, findall, 순서 유지 중복 제거
+    no_brackets = re.sub(r"\([^)]*\)|\[[^\]]*\]", "", qual)
+    cert_names = list(dict.fromkeys(re.findall(CERT_PATTERN, no_brackets))) # 중복 제거
+    if cert_names:
+        docs.append(make_doc(
+            "certificate", "국가기술자격증 사본 (택1)",
+            find_line(qual, re.escape(cert_names[0])),
+            rule={"any_of_names": cert_names}
+        ))
 
+    # 졸업/성적/어학: 응시자격 + 전형방법에서 찾기
+    text = qual + "\n" + proc
+    for doc_type, pattern in DOC_RULES:
+        if doc_type == "graduation" and any(d["doc_type"] == "graduation_expected" for d in docs):
+            continue                # 졸업(예정)증명서가 두 규칙에 다 걸리는거 방지
+        if re.search(pattern, text, re.I):
+            docs.append(make_doc(doc_type, DOC_LABELS[doc_type], find_line(text, pattern)))
+
+    # 경력 증명서
+    if "경력증명서" in qual:
+        docs.append(make_doc("other", "경력증명서", find_line(qual, "경력증명서"),
+                             rule={"text": "경력증명서"}))
+
+    # 취업지원대상자 증명서 (optional)
+    if "취업지원대상자" in pref:
+        docs.append(make_doc("other", "취업지원대상자 증명서 (해당자)", find_line(pref, "취업지원대상자"),
+                             rule={"text": "취업지원대상자 증명서"}, optional=True))
+
+    return docs
+    
 # ---------------------------------------------------------------- DB
 
 def get_conn():
