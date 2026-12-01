@@ -10,6 +10,7 @@ import os
 import re
 import json
 import time
+import sys # test 용
 from pathlib import Path
 from datetime import datetime
 
@@ -69,26 +70,27 @@ def fetch_detail(sn: int) -> dict:
 
 # ---------------------------------------------------------------- 정규화
 
-def clean_text(s: str | None) -> str | None:
-    """
-    TODO A-3: 원문 텍스트 정리
-      - \\r\\n → \\n
-      - 줄 머리 "0 " (원래 ○ 기호가 깨진 것으로 보임) → "• "
-      - 앞뒤 공백 제거, 빈 문자열이면 None
-    """
-    raise NotImplementedError
+def clean_text(s: str | None) -> str | None: # 공고문·체크리스트 원문 정리
+    if not s:
+        return None
+    s = s.replace("\r\n", "\n").replace("\r", "\n") # 줄바꿈 통일
+    s = re.sub(r"^0 ", "• ", s, flags=re.M) # 줄 머리 0 → •
+    s = re.sub(r"\n{3,}", "\n\n", s) # 빈 줄 여러 개를 한줄로
+    s = s.strip()
+    return s or None
 
 
-def parse_ymd(s: str | None):
-    """
-    TODO A-4: "20261201" → date 객체 (응답은 YYYYMMDD, 요청은 YYYY-MM-DD 라서 헷갈리기 쉬움)
-    """
-    raise NotImplementedError
+def parse_ymd(s: str | None): # "20261201" → date 객체 (응답은 YYYYMMDD, 요청은 YYYY-MM-DD 라서 헷갈리기 쉬움)
+    if not s:
+        return None
+    try:
+        return datetime.strptime(s, "%Y%m%d").date()
+    except ValueError:              # YYYYMMDD가 아닌 값이 들어오는 경우가 있음 (예: 20261232) → None으로 처리
+        return None
 
 
 def to_posting(item: dict) -> dict:
     """
-    TODO A-5: API item → postings 행(dict)
       매핑표는 팀 문서 참고. 핵심:
         source='alio', source_id=recrutPblntSn   (UNIQUE(source, source_id)가 중복 방지)
         org_name=instNm, title=recrutPbancTtl, source_url=srcUrl
@@ -104,7 +106,32 @@ def to_posting(item: dict) -> dict:
               # A 공고문 / B 입사지원서 / C 직무기술서 / Z 기타
         raw_json=json.dumps(item)      # 원문 통째로 보관 (나중에 필드 추가돼도 재파싱 가능)
     """
-    raise NotImplementedError
+    files = [
+         {"name": f.get("atchFileNm"), "type": f.get("atchFileType"), "url": f.get("url")}
+        for f in (item.get("files") or [])
+    ]
+    return {
+        "source": "alio",
+        "source_id": item["recrutPblntSn"],          # 없으면 KeyError → 일부러 죽게
+        "org_name": item.get("instNm"),
+        "title": item.get("recrutPbancTtl"),
+        "source_url": item.get("srcUrl"),
+        "opened_on": parse_ymd(item.get("pbancBgngYmd")),
+        "deadline": parse_ymd(item.get("pbancEndYmd")),
+        "headcount": item.get("recrutNope"),
+        "ncs_codes": item.get("ncsCdLst"),
+        "ncs_names": item.get("ncsCdNmLst"),
+        "region_codes": item.get("workRgnLst"),
+        "edu_codes": item.get("acbgCondLst"),
+        "hire_type_codes": item.get("hireTypeLst"),
+        "recrut_se": item.get("recrutSe"),
+        "qualification_raw": clean_text(item.get("aplyQlfcCn")),
+        "preference_raw": clean_text(item.get("prefCn")),
+        "preference_tags": item.get("prefCondCn"),
+        "process_raw": clean_text(item.get("scrnprcdrMthdExpln")),
+        "files": json.dumps(files, ensure_ascii=False),
+        "raw_json": json.dumps(item, ensure_ascii=False),
+    }
 
 
 # ---------------------------------------------------------------- 제출서류 후보 추출
@@ -182,6 +209,13 @@ def main():
     """
     raise NotImplementedError
 
-
+"""
 if __name__ == "__main__":
     main()
+"""
+if __name__ == "__main__" and "--offline" in sys.argv:   # import sys 필요
+    item = json.load(open("samples/alio_detail.json", encoding="utf-8"))["result"]
+    p = to_posting(item)
+    print({k: (v[:60] if isinstance(v, str) else v) for k, v in p.items() if k != "raw_json"})
+    print(json.dumps(extract_required_docs(p), ensure_ascii=False, indent=1))
+    # test 용
