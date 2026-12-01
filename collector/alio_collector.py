@@ -36,36 +36,41 @@ PAGE_SIZE = 100               # 한 번에 많이 받아서 호출 수 줄이기
 # ---------------------------------------------------------------- API 호출
 
 def call(path: str, params: dict) -> dict:
-    """
-    TODO A-0: API 호출 + 에러 처리
-      - serviceKey, resultType=json 붙여서 GET (timeout 10초)
-      - HTTP 200이 아니거나 body의 resultCode != 200 이면 예외 발생
-        (예외 메시지에 resultMsg 포함, 키는 절대 로그에 찍지 말 것)
-      - 네트워크 에러는 최대 3번 재시도 (time.sleep(2**i))
-    학습 포인트: 공공 API는 HTTP 200인데 body에 에러를 담아 주는 경우가 많다.
-    """
-    raise NotImplementedError
+    url = f"{BASE}/{path}"
+    params = ({"serviceKey": KEY, "resultType": "json"} | params)
+    for i in range(3):
+        try:
+            r = requests.get(url, params=params, timeout=10)
+            break                                   # 성공 시 루프 탈출
+        except requests.RequestException:
+            if i == 2:
+                raise
+            time.sleep(2**i)                        # 1초, 2초 기다렸다 재시도
+
+    r.raise_for_status()                            # 1단계: HTTP 상태 확인
+    try:
+        data = r.json()
+    except ValueError:
+        raise RuntimeError(f"JSON 아님: {r.text[:200]}") # 키 오류 시 XML로 올 때 있음
+    if str(data.get("resultCode")) != "200":             # 2단계: body 안의 결과 코드
+        raise RuntimeError(f"API error: {data.get('resultCode')}: {data.get('resultMsg')}")
+    return data
 
 
-def fetch_list_all() -> list[dict]:
-    """
-    TODO A-1: 목록 전체 페이지 수집
-      - pageNo=1부터 numOfRows=PAGE_SIZE로 호출
-      - totalCount 보고 마지막 페이지까지 반복
-      - 목록 응답은 result가 list, 상세는 dict 였음 → 둘 다 처리
-      - 호출 횟수를 세서 리턴 (보고서용 로그: "목록 N회 호출, 공고 M건")
-    """
-    raise NotImplementedError
+def fetch_list_all() -> tuple[list[dict], int]:
+    page , items, calls = 1, [], 0
+    while True:
+        data = call("list", {**LIST_FILTER, "numOfRows": PAGE_SIZE, "pageNo": page})
+        calls += 1
+        items += data["result"] or []
+        if page * PAGE_SIZE >= data.get("totalCount", 0): break
+        if page > 50: break # 안전장치: 50 이상이면 무한루프 의심
+        page += 1
+    return items, calls
 
 
 def fetch_detail(sn: int) -> dict:
-    """
-    TODO A-2: 상세 조회
-      - /detail?sn=... 호출, result(dict) 리턴
-      - 확인 결과(2026-11-27): 목록 응답의 files/steps는 빈 배열 → 첨부파일은 상세에서만 옴
-        → 새 공고(DB에 없는 sn)만 상세 호출. 기존 공고는 목록 값으로만 갱신
-    """
-    raise NotImplementedError
+    return call("detail", {"sn": sn})["result"]
 
 
 # ---------------------------------------------------------------- 정규화
@@ -258,4 +263,11 @@ if __name__ == "__main__" and "--offline" in sys.argv:   # import sys 필요
     p = to_posting(item)
     print({k: (v[:60] if isinstance(v, str) else v) for k, v in p.items() if k != "raw_json"})
     print(json.dumps(extract_required_docs(p), ensure_ascii=False, indent=1))
+    # test 용
+
+if "--api" in sys.argv:
+    items, calls = fetch_list_all()
+    print(f"목록 {len(items)}건, 호출 {calls}회")
+    d = fetch_detail(items[0]["recrutPblntSn"])
+    print(d["instNm"], len(d["files"]), "개 첨부")
     # test 용
