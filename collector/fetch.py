@@ -9,12 +9,15 @@ import os
 import re
 import sys
 import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
 from dotenv import load_dotenv
 
 from collector.parse import extract_required_docs, to_posting
+from common.jobs_queue import send_job
+from common.postings_store import get_json, put_json
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
@@ -88,9 +91,30 @@ def fetch_detail(sn: int) -> dict:
 
 # ---------------------------------------------------------------- main
 
+KNOWN_SN_KEY = "state/known_sn.json"   # Worker가 ingest 후 갱신한다 (수집기는 DB를 못 보므로)
+
+
 def main() -> None:
-    """TODO P0-A2: 목록 → S3 list.json → 새 sn만 상세 → {sn}.json → ingest_postings 메시지."""
-    raise NotImplementedError
+    """목록 → S3 list.json → 새 sn만 상세 → {sn}.json → ingest_postings 메시지. DB에는 쓰지 않는다."""
+    t0 = time.time()
+    day = datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d")   # KST 날짜
+    known = set(get_json(KNOWN_SN_KEY, default=[]))
+
+    items, list_calls = fetch_list_all()
+    list_key = f"raw/{day}/list.json"
+    put_json(list_key, {"fetched_at": datetime.now(timezone.utc).isoformat(), "result": items})
+
+    new_sns = [i["recrutPblntSn"] for i in items if i["recrutPblntSn"] not in known]
+    detail_keys = []
+    for sn in new_sns:                      # 하나라도 실패하면 예외로 끝낸다(메시지 안 보냄, 다음 실행에서 재시도)
+        key = f"raw/{day}/{sn}.json"
+        put_json(key, {"result": fetch_detail(sn)})
+        detail_keys.append(key)
+
+    # 기존 공고의 마감일·제목 변경도 반영해야 하므로 신규가 0건이어도 보낸다(upsert는 멱등).
+    send_job("ingest_postings", {"s3_key": list_key, "detail_keys": detail_keys})
+    print(f"[collector] list_calls={list_calls} detail_calls={len(detail_keys)} "
+          f"new={len(new_sns)} elapsed={time.time() - t0:.1f}s")
 
 
 if __name__ == "__main__":
