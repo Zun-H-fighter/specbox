@@ -110,7 +110,7 @@ def dispatch_due(force=False):
                 continue
             from app.role_b_db import lock_user
             lock_user(cur, owner["user_id"])
-            cur.execute("""SELECT n.*,p.company,p.title FROM notifications n
+            cur.execute("""SELECT n.*,p.org_name AS company,p.title FROM notifications n
                            JOIN applications a ON a.id=n.application_id
                            JOIN postings p ON p.id=a.posting_id
                            WHERE n.id=%s AND n.sent_at IS NULL AND n.send_on=%s

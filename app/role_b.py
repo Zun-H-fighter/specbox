@@ -136,7 +136,7 @@ def validate_document(doc_type, title, issued_on, expires_on, exam_name, score_v
 @router.get("/role-b", response_class=HTMLResponse)
 def index(request: Request, user_id: int = Depends(current_user)):
     with transaction() as cur:
-        cur.execute("""SELECT p.id,p.company,p.title,p.deadline,p.source,a.id AS application_id
+        cur.execute("""SELECT p.id,p.org_name AS company,p.title,p.deadline,p.source,a.id AS application_id
                        FROM postings p LEFT JOIN applications a ON a.posting_id=p.id AND a.user_id=%s
                        ORDER BY (p.source='sample') DESC,p.id DESC LIMIT 100""", (user_id,))
         postings = cur.fetchall()
@@ -243,7 +243,7 @@ def remove_document(doc_id: int, user_id: int = Depends(current_user)):
 @router.get("/role-b/postings/{posting_id}", response_class=HTMLResponse)
 def posting_detail(posting_id: int, request: Request, user_id: int = Depends(current_user)):
     with transaction() as cur:
-        cur.execute("SELECT * FROM postings WHERE id=%s", (posting_id,))
+        cur.execute("SELECT *, org_name AS company, source_url AS url, qualification_raw AS requirements_text FROM postings WHERE id=%s", (posting_id,))
         posting = cur.fetchone()
         if not posting:
             fail("공고를 찾을 수 없습니다.", 404)
@@ -397,7 +397,7 @@ def update_reissue_reminder(app_id: int, send_on: date = Form(...), user_id: int
 @router.get("/role-b/notifications", response_class=HTMLResponse)
 def notifications_page(request: Request, user_id: int = Depends(current_user)):
     with transaction() as cur:
-        cur.execute("""SELECT n.*,p.company,p.title,p.id AS posting_id FROM notifications n
+        cur.execute("""SELECT n.*,p.org_name AS company,p.title,p.id AS posting_id FROM notifications n
                        JOIN applications a ON a.id=n.application_id
                        JOIN postings p ON p.id=a.posting_id WHERE n.user_id=%s
                        ORDER BY n.send_on,n.id""", (user_id,))

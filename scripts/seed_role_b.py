@@ -21,12 +21,12 @@ def main():
     with transaction() as cur:
         cur.execute("""INSERT INTO users(email,name) VALUES (%s,%s) ON DUPLICATE KEY UPDATE id=id""",
                     (email, "Role B 시연 사용자"))
-        cur.execute("""INSERT INTO postings(source,source_id,company,title,deadline,required_docs,url)
-                       VALUES ('sample','role-b-demo-v1',%s,%s,%s,%s,%s)
+        cur.execute("""INSERT INTO postings(source,source_id,org_name,title,deadline,required_docs,source_url,raw_json)
+                       VALUES ('sample',990000001,%s,%s,%s,%s,%s,'{}')
                        ON DUPLICATE KEY UPDATE id=id""",
                     ("스펙박스 시연 기업", "개발자 채용 (가상 공고)", today_kst()+timedelta(days=3),
-                     json.dumps(REQUIRED, ensure_ascii=False), "https://www.work24.go.kr/"))
-        cur.execute("SELECT id FROM postings WHERE source='sample' AND source_id='role-b-demo-v1'")
+                     json.dumps(REQUIRED, ensure_ascii=False), None))
+        cur.execute("SELECT id FROM postings WHERE source='sample' AND source_id=990000001")
         posting_id = cur.fetchone()["id"]
         blank_rules = [
             {"doc_type": "transcript", "rule": {}},
@@ -35,11 +35,11 @@ def main():
             {"doc_type": "certificate", "rule": {}},
             {"doc_type": "other", "rule": {}},
         ]
-        cur.execute("""INSERT INTO postings(source,source_id,company,title,deadline,required_docs,url)
-                       VALUES ('sample','role-b-rule-demo-v2',%s,%s,%s,%s,%s)
+        cur.execute("""INSERT INTO postings(source,source_id,org_name,title,deadline,required_docs,source_url,raw_json)
+                       VALUES ('sample',990000002,%s,%s,%s,%s,%s,'{}')
                        ON DUPLICATE KEY UPDATE id=id""",
                     ("스펙박스 시연 기업", "조건 직접 설정 연습 (가상 공고)", today_kst()+timedelta(days=7),
-                     json.dumps(blank_rules, ensure_ascii=False), "https://www.work24.go.kr/"))
+                     json.dumps(blank_rules, ensure_ascii=False), None))
     print(f"샘플 준비 완료: http://127.0.0.1:8000/role-b/postings/{posting_id}")
     print("조건 직접 설정 연습 공고도 지원 관리 목록에서 확인할 수 있습니다.")
 

@@ -21,8 +21,8 @@ class MySQLTests(unittest.TestCase):
                 cur.execute("INSERT INTO users(email,name) VALUES (%s,'B test')",(tag+"@example.invalid",))
                 uid=cur.lastrowid
                 required=[{"doc_type":"resume","rule":{}},{"doc_type":"other","rule":{"text":"manual"}}]
-                cur.execute("""INSERT INTO postings(source,source_id,company,title,deadline,required_docs)
-                               VALUES ('sample',%s,'B test','B test',%s,%s)""",(tag,today+timedelta(days=3),json.dumps(required)))
+                cur.execute("""INSERT INTO postings(source,source_id,org_name,title,deadline,required_docs,raw_json)
+                               VALUES ('sample',%s,'B test','B test',%s,%s,'{}')""",(int(tag[:8],16),today+timedelta(days=3),json.dumps(required)))
                 pid=cur.lastrowid
                 cur.execute("INSERT INTO applications(user_id,posting_id) VALUES (%s,%s)",(uid,pid))
                 aid=cur.lastrowid
@@ -56,9 +56,9 @@ class MySQLTests(unittest.TestCase):
                     cur.execute("INSERT INTO users(email,name) VALUES (%s,'B test')",(f"{tag}-{idx}@example.invalid",))
                     users.append(cur.lastrowid)
                 required=[{"doc_type":"transcript","rule":{}}]
-                cur.execute("""INSERT INTO postings(source,source_id,company,title,deadline,required_docs)
-                               VALUES ('sample',%s,'B test','B test',%s,%s)""",
-                            (tag,today+timedelta(days=7),json.dumps(required)))
+                cur.execute("""INSERT INTO postings(source,source_id,org_name,title,deadline,required_docs,raw_json)
+                               VALUES ('sample',%s,'B test','B test',%s,%s,'{}')""",
+                            (int(tag[:8],16),today+timedelta(days=7),json.dumps(required)))
                 pid=cur.lastrowid
                 apps=[]
                 for uid in users:

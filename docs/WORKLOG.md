@@ -91,3 +91,25 @@
 - 확인 방법: 시드를 두 번 실행해도 users 2 / documents 6 / sample 공고 2 동일(멱등). `pytest -q` 27 passed(+시드 구성). 추천 점수(시드 직후): 김정보 AI 인턴 0.85 > 시설미화원 0.35, 박경영 0.70 > 0.15.
 - 알아둘 점: `extract_required_docs`가 만드는 `graduation_expected`의 `rule`은 `{}`다(SPEC 3-3 예시의 `issued_within_months: 3` 없음). B1 `judge_item`은 규칙이 없으면 `ready`로 보게 되므로, 실제 공고로는 재발급 시연이 안 된다. 기본 규칙을 extractor에 넣을지(공고에 3개월 근거 없음) 결정이 필요 → 가정: 넣지 않고 시드의 손 보강 항목으로 시연하되 화면에 "샘플" 표시.
 - [ ] 캡처: `python -m scripts.seed` 출력, 추천 점수 출력(시설미화원이 아래)
+
+## 2026-12-20 [B 통합] feat/vault 병합과 연결 확인 (B 코드 일부 수정 — 팀원 이대복에게 알릴 것)
+- 원격에 생긴 `feat/vault`(rinda1234, 커밋 73dcc98, 파일 27개 추가)를 `feat/collector`에 병합(`d2b393f`). 겹치는 파일은 빈 `__init__.py` 둘뿐이라 충돌 없음. B 이력은 보존했다.
+- B 코드는 **옛 스키마(고용24 시절 `company`/`url`/`requirements_text`, 문자열 source_id, `label` 없음)** 기준으로 쓰여 있어 현재 `db/schema.sql`과 어긋났다. 다음을 최소 수정했다(템플릿은 그대로, SQL 별칭으로 흡수):
+  - `app/role_b.py`, `worker/notify.py`: `org_name AS company`, `source_url AS url`, `qualification_raw AS requirements_text`.
+  - `app/checklist.py`: `required_items`가 `label/optional/evidence`를 보존, `INSERT`에 NOT NULL인 `label`과 `origin='auto'`·`optional`·`evidence` 기록, **`judge_item`이 자격증 `rule.any_of_names`를 처리**(서류 title에 목록 중 하나가 들어 있어야 매칭 — 전엔 자격증 서류가 아무거나 하나만 있어도 `ready`가 됐다).
+  - `scripts/seed_role_b.py`, `tests/test_role_b_mysql.py`: 컬럼명·숫자 `source_id`·`raw_json` 맞춤.
+  - `app/main.py`: B 라우터를 마운트(`/role-b/*`, `/vault*`). `requirements.txt`에 `python-multipart`(폼·업로드), `httpx`(웹 테스트) 추가.
+- 확인 방법: `pytest -q` 58 passed(`B_TEST_MYSQL=1`로 실제 MySQL 통합 테스트 포함). 실제 연결: 시드 사용자(김정보, `B_DEMO_USER_EMAIL=demo1@specbox.local`)로 앱을 띄워 `/role-b`·`/vault`·공고 상세 200, 샘플 AI 인턴 공고에 지원 등록(303) → 체크리스트 3개 생성: 자격증 `missing`(정보처리기사는 빅데이터분석기사 목록에 없음), 졸업예정증명서 `reissue_needed`(150일 전 발급), 어학 말하기 `retest_needed`(OPIc IM1 < IM2). 알림 4건(재응시·재발급 내일, 마감 D-3·D-1) 예약. DB 행의 `label/origin/optional/evidence`도 채워짐.
+- **아직 SPEC과 안 맞는 곳 (다음 작업)**
+  1. `excluded` 상태·사용자 항목 추가(`origin='user'`)·`add_user_item`/`exclude_item`·`progress`의 optional 제외가 B 코드에 없다(P0-B1, 화면은 P0-C5). 사용자 조건 수정(`rule` override)은 B 방식으로 따로 있음.
+  2. 화면이 `label`·`evidence`·`any_of_names`를 안 보여 준다. 자격증 항목이 "공고에 별도 조건이 없습니다"로 표시돼 오해를 부른다(C5).
+  3. 공고 상세에 "원문 공고로 이동"·"공고문 받기"·출처 문구가 없다(버튼은 "채용정보 제공사이트로 이동", C4).
+  4. 인증: B는 `B_DEMO_MODE`로 로컬 단일 사용자(`B_DEMO_USER_EMAIL`)만 허용하고 127.0.0.1이 아니면 403. 우리 쿠키 `specbox_user` 방식(C2)과 연결 필요. **AWS(ALB 뒤)에서는 이대로 못 쓴다.**
+  5. 큐·설정: B는 별도 `B_SQS_QUEUE_URL`·`B_S3_BUCKET`·리전 기본값 `ap-northeast-2`(랩은 us-east-1)를 쓰고, 작업 종류에 `ingest_postings`·`fail_test`가 없다. `worker/main.py`의 `HANDLERS`에 `process_document`·`send_notifications`도 아직 안 연결했다(P0-B4, P1-B5).
+  6. 원본 저장 경로가 `.storage/{user_id}/{doc}.ext`(SPEC은 `.storage/originals/…`, 버킷 `specbox-originals`).
+- 가정: B의 보안 설계(원본 다운로드 함수 없음, 키 검증, 업로드 10MB 제한)는 훑어봤고 SPEC 원칙과 같은 방향이라 유지. 코드 전체 감사는 하지 않았다.
+- [ ] 캡처: 샘플 공고 상세의 체크리스트(재발급·재응시·미보유 배지), 알림 예정 목록 — 단 C5에서 화면을 고친 뒤 찍는 편이 낫다.
+
+### 트러블슈팅
+- `Field 'label' doesn't have a default value` → B의 `INSERT INTO checklist_items`가 새 스키마의 `label`(NOT NULL)을 안 채움 → INSERT 보강.
+- `/role-b/vault` 404 → 라우트는 `/vault`(내가 URL을 잘못 침). 

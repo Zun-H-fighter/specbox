@@ -95,6 +95,9 @@ def judge_item(item: dict, docs: list[dict], base: date) -> tuple[str, int | Non
         name = _name(rule["name"])
         matching = [d for d in matching if name and _name(d.get("title")) and
                     (name in _name(d["title"]) or _name(d["title"]) in name)]
+    if kind == "certificate" and rule.get("any_of_names"):
+        names = [_name(n) for n in rule["any_of_names"] if _name(n)]
+        matching = [d for d in matching if any(n in _name(d.get("title")) for n in names)]
     if not matching:
         return "missing", None
     if kind in CERT_TYPES and rule.get("issued_within_months") is not None:
@@ -136,7 +139,8 @@ def required_items(raw):
         rule = item.get("rule") or {}
         if kind not in DOC_TYPES:
             kind, rule = "other", {"text": str(item.get("doc_type") or "미확인 서류")}
-        result.append({"doc_type": kind, "rule": rule})
+        result.append({"doc_type": kind, "rule": rule, "label": item.get("label"),
+                       "optional": bool(item.get("optional")), "evidence": item.get("evidence")})
     return result
 
 EDITABLE_TYPES = CERT_TYPES | LANG_TYPES | {"certificate", "other"}
@@ -256,9 +260,11 @@ def reconcile(cur, application_id, base=None):
             cur.execute("UPDATE checklist_items SET state=%s, document_id=%s WHERE id=%s",
                         (state, doc_id, existing["id"]))
         else:
-            cur.execute("""INSERT INTO checklist_items(application_id,doc_type,`rule`,document_id,state)
-                           VALUES (%s,%s,%s,%s,%s)""",
-                        (application_id, kind, json.dumps(rule, ensure_ascii=False), doc_id, state))
+            cur.execute("""INSERT INTO checklist_items(application_id,doc_type,label,`rule`,origin,optional,evidence,document_id,state)
+                           VALUES (%s,%s,%s,%s,'auto',%s,%s,%s,%s)""",
+                        (application_id, kind, item.get("label") or DOC_TYPES[kind],
+                         json.dumps(rule, ensure_ascii=False), item.get("optional", False), item.get("evidence"),
+                         doc_id, state))
     for row in old:
         if row["id"] not in used:
             cur.execute("DELETE FROM checklist_items WHERE id=%s", (row["id"],))
