@@ -28,3 +28,14 @@
 - `졸업(예정)증명서`가 graduation_expected와 graduation 규칙에 동시 매칭 → graduation_expected가 있으면 graduation 건너뜀.
 - `resultCode`를 문자열 `"200"`과 비교해 성공 응답도 실패 처리 → 실제 값은 정수. `str()`로 맞춰 비교.
 - 페이지 테스트 중 IndexError → 테스트 코드에서 page 변수를 잘못 바꾼 실수.
+
+## 2026-12-20 [P0-A1] 수집기를 parse.py / fetch.py로 분리
+- `collector/alio_collector.py` → `collector/parse.py`(순수 함수: clean_text, parse_ymd, to_posting, extract_required_docs, find_line, make_doc)와 `collector/fetch.py`(API 호출)로 분리. 파서가 키·DB 없이 import·테스트되도록 `DATA_GO_KR_KEY` 읽기를 import 시점에서 호출 시점으로 옮겼다.
+- 수집기는 DB에 쓰지 않는 설계(CLAUDE.md 5절)라 `get_conn`/`known_source_ids`/`upsert_posting` 스텁(pymysql)은 fetch.py에 옮기지 않았다. upsert는 P0-A3 `worker/jobs/ingest.py`에서 한다.
+- `call()`의 HTTP·네트워크 예외 메시지에 `serviceKey`가 URL로 실려 나오던 것을 `_mask()`로 가렸다(CLAUDE.md 3절).
+- 의존성: `pytest` 추가(테스트 실행용, venv에 없었음).
+- 확인 방법: `python -m collector.fetch --offline` 출력이 분리 전 `alio_collector.py --offline`과 동일(diff 없음). `pytest -q` 10 passed — sn=307319 자격증 13개(통신기사·산업기사 없음), 경력증명서, 취업지원대상자(optional), 졸업(예정)/졸업 중복 없음, `parse_ymd("2026-12-01") is None`, serviceKey 마스킹.
+- [ ] 캡처: `python -m collector.fetch --offline`의 `required_docs` 출력(sn=307319), pytest 통과 화면
+
+### 트러블슈팅
+- `pytest -q`가 `collector/test_alio_api.py`를 테스트로 수집 → import 시점에 실제 API를 호출(호출 한도 소모)하고 `samples/alio_*.json`을 오늘 응답으로 덮어씀(sn 307319 → 308048, 회귀 테스트 깨짐). `git checkout -- samples/`로 복구, `pytest.ini`에 `testpaths = tests`를 두어 재발 방지. 교훈: 모듈 최상위에서 API를 부르는 스크립트에 `test_` 접두사를 쓰지 말 것.
