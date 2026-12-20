@@ -181,3 +181,8 @@
 - `infra/common.sh`: 모든 `infra/*.sh`가 맨 위에서 `source`한다. ① `AWS_PROFILE`이 있는데 `specbox`가 아니면 AWS를 호출하기 전에 종료, 아니면 `specbox`로 고정 ② 환경변수 자격증명(`AWS_ACCESS_KEY_ID` 등)은 프로필보다 우선하므로 지운다(개인 계정 키가 환경에 남아 있어도 안 쓰이게) ③ 리전 `us-east-1` 고정 ④ `aws sts get-caller-identity`의 ARN이 `assumed-role/voclabs`가 아니면 종료(`❌ 랩 계정 아님`), 자격증명 확인 자체가 실패해도 종료. `infra/whoami.sh`: 가드만 통과시켜 보는 읽기 전용 확인(계정 번호·세션 이름은 출력하지 않음). `infra/state.env`를 `.gitignore`에 추가.
 - 확인 방법: `tests/test_infra_guard.py` 6개(가짜 `aws`로 AWS 호출 없이): 랩 계정 통과·프로필 specbox·환경변수 키 제거, 개인 ARN 거부, `default`/다른 프로필은 aws를 한 번도 부르기 전에 거부, 자격증명 실패 시 종료, whoami의 마스킹, **`infra/`의 모든 스크립트가 첫 명령으로 가드를 source하는지 검사**(새 스크립트가 빠뜨리면 테스트 실패). 실제 랩 프로필로 `AWS_PROFILE=specbox bash infra/whoami.sh` → `✅ 랩 계정 확인됨`.
 - 앞으로 내가 AWS 명령을 직접 실행할 때도 항상 `AWS_PROFILE=specbox`를 붙인다.
+
+## 2026-12-20 [P0-I1] 네트워크 스크립트 작성 (아직 실행 전)
+- `infra/up-network.sh`(VPC 3·서브넷 8·IGW·라우트 테이블 4·Peering 2·경로·보안 그룹 6), `up-nat.sh`/`down-nat.sh`(NAT는 시간당 과금이라 분리), `lib.sh`(공용 함수). 리소스는 `Name`·`Project=specbox` 태그로 찾아서 이미 있으면 건너뛰고, ID는 `infra/state.env`에 기록. `--dry-run`은 조회만, `--verify`는 설계 점검(비전이·무 NAT·sg-rds에 collector 없음).
+- 설계 판단: ① Peering은 Service–Data, Processing–Data 둘뿐, `rt-proc`/`rt-data`에 `0.0.0.0/0` 없음(Processing 무 NAT). ② `sg-rds`는 피어 보안 그룹 참조(web·worker)로 연다. 이게 안 되면 서브넷 CIDR로 열 수 있지만 수집기까지 닿게 돼 설계가 약해지므로 `--sg-cidr-fallback`을 **명시했을 때만** 쓴다(쓰면 보고서에 기록).
+- 확인: `--dry-run`이 8개 서브넷·경로·SG 규칙까지 계획을 출력(전부 신규). 가드 테스트 통과(lib.sh도 첫 줄에서 가드 source).
