@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>{% block title %}SpecBox{% endblock %}</title>
+  <style>{% include "theme.css" %}</style>
+</head>
+<body>
+{% set path=request.url.path %}
+<a class="skip" href="#main">본문 바로가기</a>
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="/role-b" aria-label="스펙박스 홈">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>spec<span class="brand-accent">box.</span></span>
+    </a>
+    <nav class="nav" aria-label="주 메뉴">
+      <a href="/role-b" class="nav-link {% if path=='/role-b' or path.startswith('/role-b/postings/') %}active{% endif %}" {% if path=='/role-b' or path.startswith('/role-b/postings/') %}aria-current="page"{% endif %}>
+        <span class="nav-icon nav-grid" aria-hidden="true"></span><span>지원 관리</span>
+      </a>
+      <a href="/vault" class="nav-link {% if path.startswith('/vault') %}active{% endif %}" {% if path.startswith('/vault') %}aria-current="page"{% endif %}>
+        <span class="nav-icon nav-doc" aria-hidden="true"></span><span>서류 금고</span>
+      </a>
+      <a href="/role-b/notifications" class="nav-link {% if path.startswith('/role-b/notifications') %}active{% endif %}" {% if path.startswith('/role-b/notifications') %}aria-current="page"{% endif %}>
+        <span class="nav-icon nav-bell" aria-hidden="true"></span><span>알림</span>
+      </a>
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="workspace"><span class="workspace-avatar">S</span><div><strong>SpecBox</strong><small>서류 관리 워크스페이스</small></div></div>
+    </div>
+  </aside>
+  <div class="workspace-main">
+    <header class="topbar">
+      <div class="crumb"><span>SpecBox</span><span class="crumb-sep">/</span><strong>{% block section_name %}지원 관리{% endblock %}</strong></div>
+      <span class="environment"><i></i> 로컬 시연</span>
+    </header>
+    <main id="main" class="content">
+      {% block content %}{% endblock %}
+      <footer class="footer"><span>SpecBox</span><span>시연 환경 · 실제 개인정보 대신 가상 서류를 사용하세요.</span></footer>
+    </main>
+  </div>
+</div>
+<script>
+(function(){
+  document.querySelectorAll('[data-filter-group]').forEach(function(group){
+    const search=group.querySelector('[data-search-input]');
+    const select=group.querySelector('[data-filter-select]');
+    const tabs=[...group.querySelectorAll('[data-filter-value]')];
+    const rows=[...group.querySelectorAll('[data-filter-row]')];
+    const empty=group.querySelector('[data-filter-empty]');
+    const count=group.querySelector('[data-filter-count]');
+    let status='all';
+    function update(){
+      const query=(search?search.value:'').trim().toLocaleLowerCase();
+      const category=select?select.value:'all';
+      let visible=0;
+      rows.forEach(function(row){
+        const text=(row.dataset.search||row.textContent).toLocaleLowerCase();
+        const matches=(!query||text.includes(query))&&(status==='all'||row.dataset.status===status)&&(category==='all'||row.dataset.category===category);
+        row.hidden=!matches;if(matches)visible++;
+      });
+      if(empty)empty.hidden=visible!==0;
+      if(count)count.textContent=visible;
+    }
+    tabs.forEach(function(tab){tab.addEventListener('click',function(){
+      status=tab.dataset.filterValue;tabs.forEach(t=>t.setAttribute('aria-pressed',String(t===tab)));update();
+    })});
+    if(search)search.addEventListener('input',update);
+    if(select)select.addEventListener('change',update);
+    update();
+  });
+})();
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>
