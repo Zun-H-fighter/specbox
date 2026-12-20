@@ -255,3 +255,11 @@
 - **"Worker가 처리했다"는 증거의 약점과 보강**: e2e에서 5초 뒤 큐가 비어 있었다는 사실만으로는 "처리되어 비었다"와 "애초에 안 들어갔다"를 구분할 수 없었다. CloudWatch 지표로 21:10에 `NumberOfMessagesSent=1`·`NumberOfMessagesDeleted=1`을 확인했다(Worker는 성공해야만 삭제하므로, 업로드 → 큐 → Worker의 S3 읽기 → 삭제가 실제로 일어난 증거). 로그 파일 끝에 덧붙임.
 - 한계: 업로드 후 체크리스트 진행률이 "필수 3개 중 0개"로 안 바뀌었다 — 시험 서류가 공고의 필수 항목(재응시·재발급 대상 등)에 맞지 않는 종류라서이고, 로컬 흐름 테스트(`tests/test_application_flow.py`)에서는 재계산이 확인된다. AWS에서 진행률 변화를 보여야 하면 공고 항목에 맞는 서류(예: AI 인턴의 졸업증명서)로 시연한다.
 - [ ] 캡처: ALB 주소로 접속한 추천 목록(점수·근거 칩), 공고 상세(출처·원문 링크), 체크리스트 화면, 서류 금고 화면. (e2e 시험 서류는 이미 지워져 금고에 남지 않음)
+
+## 2026-12-20 [P0-I9] 비용 정리·복원 스크립트 (작성 + dry-run까지, 실제 내림→복원은 미실행)
+- `infra/down.sh`: Web·Worker·수집기 ASG를 0으로, ALB 삭제, Interface Endpoint(SQS·SSM) 삭제, 인스턴스가 종료되기를 기다린 뒤 NAT·Elastic IP 삭제, RDS 중지. **남기는 것**: RDS 데이터(중지), S3, SQS 정의, AMI, 시작 템플릿, ASG 정의, VPC·Peering·SG. `infra/up.sh`: 네트워크 → 저장소·큐 → RDS 시작 → NAT → 코드 묶음 → Web → Worker → 수집기 순으로 복원(이미 있는 것은 건너뜀). ALB를 새로 만들면 **접속 주소가 바뀐다**(끝에 출력) — 그래서 Web 다음에 Worker·수집기를 올려 새 주소가 시작 템플릿 user-data에 반영되게 했다.
+- **고친 것(설계 점검 중 발견)**: `up-worker.sh`·`up-collector.sh`는 ASG가 이미 있으면 크기를 건드리지 않아서, `down.sh`로 0으로 줄인 뒤 `up.sh`를 해도 Worker·수집기가 돌아오지 않는 구멍이 있었다 → Worker는 희망 수가 0일 때만 1로 되살리고(1 이상이면 이후 스케일링을 존중), 수집기는 1/1/1로 맞추도록 수정.
+- 확인: `down.sh --dry-run`, `up.sh --dry-run`이 현재 상태에서 의도한 계획을 출력(전부 "이미 있음"/삭제 예정). 가드 테스트 통과.
+- **실행 못 한 것**: 실제로 `down.sh` → `up.sh`를 돌려 복원되는지는 시험하지 못했다. 자동 모드 검사기가 `down.sh` 실행을 파괴적 동작으로 막았고(EC2·ALB·NAT·엔드포인트 삭제, RDS 중지), 우회하지 않고 사용자 판단에 맡겼다. 복원 경로가 시험되지 않았다는 점이 위험이므로, 캡처를 마친 뒤 사람이 직접 `bash infra/down.sh && bash infra/up.sh` 한 사이클을 돌려 확인하는 것을 권한다(약 30~40분, 끝나면 `bash infra/e2e.sh`·`bash infra/verify.sh`로 재검증).
+- 과금 현황(지금 켜져 있는 것): NAT, ALB, EC2(Web 2·Worker 1·수집기 1), Interface Endpoint 2개(SQS·SSM), RDS. 하루 끝에 `bash infra/down.sh`.
+- [ ] 캡처: (down 실행 후) EC2 목록이 비고 ALB·NAT·엔드포인트가 사라진 화면, RDS "중지됨" 상태 — "비용 관리" 절의 재료

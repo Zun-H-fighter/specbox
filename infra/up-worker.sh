@@ -127,8 +127,12 @@ fi
 echo "[4/5] Auto Scaling 그룹 $ASG (최소 1, 최대 3, proc-private-a·b)"
 exists=$(aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names $ASG --query 'AutoScalingGroups[0].AutoScalingGroupName' --output text 2>/dev/null || true)
 if [[ -n "$exists" && "$exists" != None ]]; then
-  say "= 이미 있음 → 최소 1·최대 3으로 맞춤 (희망 수는 건드리지 않음: 이후 예약·대상 추적 스케일링 몫)"
-  (( DRY )) || aws autoscaling update-auto-scaling-group --auto-scaling-group-name $ASG --min-size 1 --max-size 3 --launch-template "LaunchTemplateName=$LT,Version=\$Default"
+  cur_desired=$(aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names $ASG --query 'AutoScalingGroups[0].DesiredCapacity' --output text)
+  say "= 이미 있음 → 최소 1·최대 3으로 맞춤 (희망 수 $cur_desired: 0이면 1로 되살리고, 1 이상이면 건드리지 않음 — 이후 스케일링 몫)"
+  if (( ! DRY )); then
+    extra=(); [[ "$cur_desired" == "0" ]] && extra=(--desired-capacity 1)
+    aws autoscaling update-auto-scaling-group --auto-scaling-group-name $ASG --min-size 1 --max-size 3 "${extra[@]}" --launch-template "LaunchTemplateName=$LT,Version=\$Default"
+  fi
 elif (( DRY )); then say "+ 만들 예정"
 else
   aws autoscaling create-auto-scaling-group --auto-scaling-group-name $ASG --launch-template "LaunchTemplateName=$LT,Version=\$Default" \

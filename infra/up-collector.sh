@@ -71,7 +71,9 @@ else
 fi
 echo "[2/2] Auto Scaling 그룹 $ASG (1/1/1, svc-private-a·b)"
 exists=$(aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names $ASG --query 'AutoScalingGroups[0].AutoScalingGroupName' --output text 2>/dev/null || true)
-if [[ -n "$exists" && "$exists" != None ]]; then say "= 이미 있음"
+if [[ -n "$exists" && "$exists" != None ]]; then
+  say "= 이미 있음 → 1/1/1로 맞춤 (down 이후 0이었다면 되살림)"
+  (( DRY )) || aws autoscaling update-auto-scaling-group --auto-scaling-group-name $ASG --min-size 1 --desired-capacity 1 --max-size 1 --launch-template "LaunchTemplateName=$LT,Version=\$Default"
 elif (( DRY )); then say "+ 만들 예정"
 else aws autoscaling create-auto-scaling-group --auto-scaling-group-name $ASG --launch-template "LaunchTemplateName=$LT,Version=\$Default" \
   --min-size 1 --desired-capacity 1 --max-size 1 --vpc-zone-identifier "$SUBNET_SVC_PRIVATE_A,$SUBNET_SVC_PRIVATE_B" --health-check-type EC2 \
