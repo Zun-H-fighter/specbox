@@ -29,7 +29,7 @@ if (( DRY )); then echo "== DRY-RUN: 올리지 않았습니다."; exit 0; fi
 aws s3 cp "$tmp" "s3://$B_POST/deploy/specbox.tar.gz" --only-show-errors
 echo "✅ s3://$B_POST/deploy/specbox.tar.gz 업로드"
 (( NO_REFRESH )) && exit 0
-for asg in specbox-web-asg specbox-worker-asg; do      # Worker도 코드를 부팅 때 S3에서 받으므로 같이 새로 고친다
+for asg in specbox-web-asg specbox-worker-asg specbox-collector-asg; do      # Worker도 코드를 부팅 때 S3에서 받으므로 같이 새로 고친다
   name=$(aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names "$asg" --query 'AutoScalingGroups[0].AutoScalingGroupName' --output text 2>/dev/null || true)
   if [[ -z "$name" || "$name" == "None" ]]; then echo "($asg 없음 — 새로 고침 생략)"; continue; fi
   if aws autoscaling describe-instance-refreshes --auto-scaling-group-name "$asg" --query 'InstanceRefreshes[?Status==`InProgress` || Status==`Pending`] | length(@)' --output text | grep -qv '^0$'; then

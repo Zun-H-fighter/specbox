@@ -227,4 +227,24 @@
 - **설계 판단(SPEC에 없던 것)**: Processing에는 NAT가 없어 Worker가 SSM에서 DB 비밀번호를 읽을 수 없다. 비밀번호를 user-data·AMI에 넣으면 시작 템플릿·이미지에 비밀값이 남아 CLAUDE.md 3절에 어긋나므로, **SSM Interface Endpoint를 Processing에 추가**했다(근거는 SPEC 5-3 표에 한 줄 추가). 비용: Interface Endpoint 시간당 과금 1개 추가 → `down-endpoints.sh`가 SQS·SSM 둘 다 지운다.
 - 확인 방법(`infra/test-worker-dlq.sh`, 로그 `docs/evidence/logs/P0-I6_worker_test.txt`): ① 성공 경로 — `recommend_batch`를 큐에 넣으면 **6초 만에 큐에서 사라짐**(Worker가 SQS Interface Endpoint로 받아 DB에 접속해 처리해야만 삭제되므로, Processing에서 NAT 없이 SQS 수신이 되고 Peering 경유 DB 접속이 되는 증거 → I2의 "Processing에서 NAT 없이 SQS 수신" 미확인 항목 해결). ② 실패 경로 — `fail_test`가 **약 74초 만에 DLQ로 이동**(P1-B6 시연 재료). 시작 때 두 큐가 비어 있는지 확인하고, 끝나면 DLQ에서 이 시험 메시지만 골라 지웠다(다른 메시지가 있으면 중단).
 - 한계: Worker 로그를 직접 보지는 못했다(Processing에는 SSH·SSM 세션·CloudWatch Logs 경로가 없음 — 필요하면 ssmmessages·ec2messages·logs 엔드포인트를 더 달아야 하는데 비용 대비 근거가 약해 안 함). "Worker 로그에 메시지 처리 기록"은 위 큐·DLQ 동작으로 대체 증거를 삼았다. 필요하면 `aws ec2 get-console-output`으로 부팅 로그만 볼 수 있다. 수집기(P0-I7)가 없어 `ingest_postings`는 아직 AWS에서 시험하지 않았다.
-- [ ] 캡처: 콘솔 EC2 → Worker 인스턴스(Processing 서브넷, 공인 IPv4 없음), Auto Scaling 그룹 `specbox-worker-asg`(최소 1/최대 3), VPC → 엔드포인트 목록(SQS·SSM Interface), SQS → `specbox-jobs-dlq`에 `fail_test`가 도착한 화면(다시 보려면 `bash infra/test-worker-dlq.sh`를 돌리고 DLQ 삭제 전에 찍어야 하므로, 시험 스크립트가 지우기 직전에 멈추는 옵션이 필요하면 알려줄 것), 시험 스크립트 실행 출력
+- [ ] 캡처: 콘솔 EC2 → Worker 인스턴스(Processing 서브넷, 공인 IPv4 없음), Auto Scaling 그룹 `specbox-worker-asg`(최소 1/최대 3), VPC → 엔드포인트 목록(SQS·SSM Interface), SQS → `specbox-jobs-dlq`에 `fail_test`가 도착한 화면(`bash infra/test-worker-dlq.sh --keep`으로 지우지 않고 남겨 찍는다), 시험 스크립트 실행 출력
+
+## 2026-12-20 [P0-I7] 수집기 EC2 (ASG 1/1/1 + systemd 타이머)
+- `infra/up-collector.sh`: Service private의 수집기 1대(ASG 1/1/1: 죽으면 복구, `deploy.sh`로 코드 새로 고침 가능), `sg-collector`(인바운드 없음), 매일 `23:30 UTC`(= 08:30 KST) systemd 타이머가 `python -m collector.fetch` 실행. **환경 파일에 `DB_*`가 없다**(수집기는 DB 접근 불가가 설계; `sg-rds`에도 `sg-collector`가 없음). `collector/`·`common/`에 DB import가 없는 것도 확인.
+- **설계 판단**: ① SPEC은 "EC2 1대 + cron"인데 ASG(1/1/1) + systemd 타이머로 했다(자가 복구·코드 갱신 경로를 Web·Worker와 같게 하려고; cron보다 로그가 journald에 남음). ② **API 키는 디스크·user-data에 쓰지 않는다**: 실행할 때마다 SSM(`/specbox/data_go_kr_key`)에서 읽어 프로세스 환경변수로만 쓴다 → 키를 나중에 넣어도 재부팅 불필요. 키는 사람이 `bash infra/put-api-key.sh`(입력 숨김)로 넣는다(내가 `.env`를 읽을 수 없어서이기도 함).
+- 확인: 점검 6개 통과(공인 IP 없음, 보안 그룹은 `sg-collector` 하나, 타이머 enabled·active, 다음 실행 23:30 UTC, `DB_*` 없음) → `docs/evidence/logs/P0-I7_first_run.txt`. **아직 안 된 것**: API 키가 SSM에 없어 AWS에서의 실제 수집(`list_calls`·`detail_calls` 로그, `ingest_postings` → DB 반영)은 못 해 봤다 → 사람이 키를 넣은 뒤 아래 "다음 확인" 참고.
+- 다음 확인: `bash infra/put-api-key.sh` 후 `bash infra/run-on.sh specbox-collector 'sudo systemctl start specbox-collector.service; sleep 20; journalctl -u specbox-collector --no-pager -n 15'`.
+- [ ] 캡처: EC2에서 수집기 인스턴스 요약(프라이빗 IP만, 공인 IP 없음), 수집기 보안 그룹 인바운드 규칙 "없음", `sg-rds` 인바운드에 `sg-collector`가 없는 화면
+
+## 2026-12-20 [P0-I8] 침해 가정 테스트 (`infra/verify.sh`) — 7개 항목 전부 통과
+- `bash infra/verify.sh` → `docs/evidence/logs/verify.txt`(PASS 7 / FAIL 0). 대조군을 같이 둬서 "왜 막혔는지"가 보이게 했다.
+  1. 웹이 털림: Web 인스턴스에서 원본 버킷에 **PUT 성공**, 같은 객체 **GET은 AccessDenied**("explicit deny in a resource-based policy" 문구 포함).
+  2. 수집기가 털림: 같은 RDS:3306 접속이 Web(대조군)은 `rc=0`(열림), 수집기는 `rc=124`(타임아웃) → `sg-rds`가 `sg-collector`를 허용하지 않아서.
+  3. 처리 서버가 털림: 프로브에서 `https://example.com` 실패(`exit=28` 타임아웃), 같은 명령이 Web(대조군)에서는 `200`.
+  4. 웹→처리 서버 이동: 시험 동안만 `sg-worker`에 ICMP(10.10.0.0/16)를 열어 SG를 통과시키는 상태로 ping → **100% 손실**. Service 라우트 테이블에 10.20.0.0/16이 없어서(경로 부재). 시험 후 규칙을 닫고 `sg-worker` 인바운드 0개 복구를 확인(`trap`으로 실패해도 닫음).
+  5. 정상 경로: 프로브에서 Web이 올린 원본 **GET 성공**, **PUT은 AccessDenied**(Processing은 읽기 전용), SQS 호출 성공(NAT 없이 Interface Endpoint).
+- **한계(보고서에 그대로)**: Worker 인스턴스에는 명령을 보낼 수 없다(Processing에 `ec2messages`/`ssmmessages` 엔드포인트가 없어 SSM Run Command가 전달 안 됨 — 시험해 보니 Pending에서 멈춰 명령을 취소함). 그래서 3·5번은 **Worker와 같은 서브넷·`sg-worker`·`LabInstanceProfile`·엔드포인트를 쓰는 임시 프로브 인스턴스**에서 측정했다(Worker 자체가 아님). 프로브는 시험 후 종료하고 시험 객체도 지운다. Worker 자체의 동작은 I6의 큐 처리·DLQ 시험으로 별도 확인.
+### 트러블슈팅
+- 에러: 첫 실행에서 1번이 FAIL → 원인: 읽기는 실제로 막혔는데(403 Forbidden) `aws s3 cp`가 먼저 `HeadObject`를 불러 "AccessDenied" 문구 대신 "Forbidden"이 나와 내 검사 문구와 안 맞았다 → 해결: `aws s3api get-object`로 바꿔 실제 "AccessDenied" 메시지를 증거로 남김.
+- 에러: 증거 로그에 **AWS 계정 번호(12자리)** 가 찍힘(프로브 PUT 거부 메시지의 역할 ARN) → 해결: 커밋 전에 로그를 가렸고, `verify.sh` 출력 전체에서 12자리 숫자를 `<account>`로 치환하도록 수정. 이후 로그에 잔존 0건 확인.
+- [ ] 캡처: `bash infra/verify.sh` 실행 화면(터미널 전체), 콘솔에서 원본 버킷 정책 두 Deny, Web 인스턴스에서의 AccessDenied 장면은 로그로 대체 가능

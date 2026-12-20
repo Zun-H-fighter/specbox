@@ -2,9 +2,11 @@
 # Worker 동작 확인(P0-I6 완료 기준 + P1-B6 DLQ 시연 재료):
 #  A) 성공 경로: recommend_batch를 보내면 Worker가 SQS Interface Endpoint로 받아 DB(Peering)에 접속해 처리하고 큐에서 지운다.
 #  B) 실패 경로: fail_test를 보내면 3번 받은 뒤 SQS가 DLQ로 옮긴다. 확인 뒤 DLQ에 남은 이 시험 메시지만 지운다.
+#     --keep: 지우지 않고 남겨 둔다(콘솔 캡처용). 캡처 뒤 DLQ에서 직접 "메시지 삭제"를 하거나 다시 실행(--keep 없이)하면 정리된다.
 # 시작 때 두 큐가 비어 있지 않으면 중단한다(남의 메시지와 섞이지 않게).   infra/test-worker-dlq.sh
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+KEEP=0; [[ "${1:-}" == "--keep" ]] && KEEP=1
 [[ -f "$STATE_FILE" ]] && { set -a; source "$STATE_FILE"; set +a; }
 : "${QUEUE_URL:?}" "${QUEUE_DLQ_URL:?}"
 ts() { date +%H:%M:%S; }
@@ -29,6 +31,7 @@ echo "$(ts) fail_test 전송"
 okB=""; for i in $(seq 1 60); do sleep 10; d=$(count "$QUEUE_DLQ_URL"); j=$(count "$QUEUE_URL"); (( i % 3 == 1 )) && echo "$(ts) jobs=$j dlq=$d"; [[ "$d" -ge 1 ]] && { okB=1; break; }; done
 [[ -n "$okB" ]] || { echo "❌ B) 10분 안에 DLQ로 가지 않음"; exit 1; }
 echo "$(ts) DLQ에 도착"
+if (( KEEP )); then echo "✅ B) fail_test가 DLQ에 도착함. --keep이라 지우지 않았습니다 → 지금 콘솔 SQS > specbox-jobs-dlq 에서 캡처하세요"; exit 0; fi
 rm_json=$(aws sqs receive-message --queue-url "$QUEUE_DLQ_URL" --max-number-of-messages 1 --wait-time-seconds 10 --query 'Messages[0].[ReceiptHandle,Body]' --output text)
 handle=${rm_json%%$'\t'*}; mbody=${rm_json#*$'\t'}
 if [[ "$mbody" == *'"job_type":"fail_test"'* ]]; then
