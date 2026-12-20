@@ -186,3 +186,10 @@
 - `infra/up-network.sh`(VPC 3·서브넷 8·IGW·라우트 테이블 4·Peering 2·경로·보안 그룹 6), `up-nat.sh`/`down-nat.sh`(NAT는 시간당 과금이라 분리), `lib.sh`(공용 함수). 리소스는 `Name`·`Project=specbox` 태그로 찾아서 이미 있으면 건너뛰고, ID는 `infra/state.env`에 기록. `--dry-run`은 조회만, `--verify`는 설계 점검(비전이·무 NAT·sg-rds에 collector 없음).
 - 설계 판단: ① Peering은 Service–Data, Processing–Data 둘뿐, `rt-proc`/`rt-data`에 `0.0.0.0/0` 없음(Processing 무 NAT). ② `sg-rds`는 피어 보안 그룹 참조(web·worker)로 연다. 이게 안 되면 서브넷 CIDR로 열 수 있지만 수집기까지 닿게 돼 설계가 약해지므로 `--sg-cidr-fallback`을 **명시했을 때만** 쓴다(쓰면 보고서에 기록).
 - 확인: `--dry-run`이 8개 서브넷·경로·SG 규칙까지 계획을 출력(전부 신규). 가드 테스트 통과(lib.sh도 첫 줄에서 가드 source).
+
+## 2026-12-20 [P0-I1] 네트워크 실제 생성 (랩 계정)
+- `AWS_PROFILE=specbox bash infra/up-network.sh`로 VPC 3·서브넷 8·IGW·라우트 테이블 4·Peering 2(수락·active)·경로 5·보안 그룹 6을 생성. 첫 실행에 오류 없이 끝났고 `--verify` 점검 15개 전부 통과: Processing·Data 라우트 테이블에 `0.0.0.0/0` 없음, Service 라우트 테이블에 Processing 경로 없음(비전이 Peering), `sg-rds`는 `sg-web`·`sg-worker`만 허용하고 `sg-collector`는 없음.
+- **피어 보안 그룹 참조(`sg-rds` ← 다른 VPC의 `sg-web`/`sg-worker`)가 랩에서 됐다.** CIDR 후퇴안(`--sg-cidr-fallback`)은 쓰지 않았다 → 수집기 DB 차단 설계가 보안 그룹 수준으로 유지된다. 보고서의 "수집기는 DB에 닿을 수 없다" 근거.
+- 확인 방법: 두 번째 실행에서 새로 만든 것 0개, "이미 있음" 44줄(멱등), 같은 점검 통과 → `docs/evidence/logs/P0-I1_second_run.txt`. 리소스 ID는 `infra/state.env`(git 제외, 24줄).
+- 과금: 이번 단계 리소스는 시간당 과금 없음(NAT 미생성). 
+- [ ] 캡처: 콘솔 VPC → 피어링 연결 2개(활성), 서브넷 목록, `specbox-sg-rds` 인바운드 규칙(소스가 sg-web·sg-worker인 화면), `specbox-rt-proc` 라우트(10.30.0.0/16만)
