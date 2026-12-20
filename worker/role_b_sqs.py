@@ -9,7 +9,9 @@ def dispatch_b_job(job):
     job_type = job["job_type"]
     payload = job["payload"]
     if job_type == "send_notifications":
-        return dispatch_due()
+        return dispatch_due(force=bool(payload.get("force")), application_id=payload.get("application_id"))
+    if job_type == "fail_test":
+        raise RuntimeError("fail_test: 의도된 실패 (DLQ 시연)")
     if job_type == "process_document":
         if payload.get("demo_fail") is True:
             if setting("B_ALLOW_DEMO_FAILURE") == "1":
@@ -27,7 +29,7 @@ def main():
     url = setting("B_SQS_QUEUE_URL")
     if not url or setting("B_QUEUE_IS_B_ONLY") != "1":
         raise RuntimeError("Standalone poller requires B_SQS_QUEUE_URL and B_QUEUE_IS_B_ONLY=1; shared queue must use team's dispatcher.")
-    client = boto3.client("sqs", region_name=setting("AWS_DEFAULT_REGION", "ap-northeast-2"))
+    client = boto3.client("sqs", region_name=setting("AWS_DEFAULT_REGION", "us-east-1"))
     while True:
         response = client.receive_message(QueueUrl=url, MaxNumberOfMessages=1,
                                           WaitTimeSeconds=20, VisibilityTimeout=120,

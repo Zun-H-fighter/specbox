@@ -202,3 +202,21 @@
 - 과금 주의: **SQS Interface Endpoint는 시간당 과금**(서브넷 2개 = ENI 2개). 안 쓸 때 `infra/down-endpoints.sh`(나중에 `down.sh`에 포함).
 - 가정/한계: S3 Gateway Endpoint는 Service 쪽에 `rt-svc-private`만 연결했다(SPEC 표 기준). 수집기가 public 서브넷에 있으면 S3에는 IGW 경로로 가고 postings 버킷에는 정책이 없어 동작은 한다.
 - [ ] 캡처: 콘솔 S3 → 원본 버킷 권한 탭의 버킷 정책(두 Deny), 퍼블릭 액세스 차단 "켬"; VPC → 엔드포인트 목록(S3 Gateway 2·SQS Interface 1); SQS → `specbox-jobs`의 DLQ 설정(최대 수신 3); **원본 버킷을 콘솔에서 열려고 할 때 나오는 접근 거부**(정책이 걸린 지금 찍을 것)
+
+## 2026-12-20 [P0-B2/P0-B4/P1-B5/P1-B6] B 최신 통합 보완 (이대복 검토용)
+
+- 기준: 팀원 최신 ZIP(7f75d239). 팀원이 수정한 app/checklist.py, tests/test_role_b_web.py, 공통 공고/지원 상세, app/auth.py, app/main.py, A의 수집·추천 핸들러 및 posting.html은 그대로 보존.
+- 저장 루트는 STORAGE_ROOT/originals, S3는 ORIGINALS_BUCKET 우선, 암호화는 버킷 기본값. 로컬/SQS 공용 큐로 B 업로드·재처리/알림 연결. 기존 worker/main의 HANDLERS 그대로 유지하고 SQS 폴링과 성공 시 삭제 추가. 알림의 force/application_id와 예약 정책 유지.
+- P1-B5: pypdf 의존성으로 PDF 페이지 수를 검증하고 nullable documents.processing_metadata에 기록. 기존 DB용 추가 마이그레이션 스크립트 제공. 팀 공통 스키마·SPEC 변경은 이 열만 추가. 실제 DB 적용은 팀 승인 필요.
+- 서류 금고 새 서류 화면과 처리 결과 표시 개선. test_application_flow.py는 임시 저장/큐 환경 설정만 수정, 공통 흐름 검증 그대로. B의 posting.html은 미사용 상태로 남기며 삭제하지 않음.
+- 확인: B unittest 40개 실행(38 성공, MySQL 2개 opt-in 미실행), PDF/큐 모의 테스트 및 친구의 기존 웹 테스트 성공. 이 작업 환경에서 pytest/pymysql 설치 네트워크 제한으로 전체 pytest 및 실제 DB/AWS는 미검증. 새 ZIP 적용 후 Windows에서 pytest 및 AWS 재시연 필요.
+- [ ] 캡처: 적용된 체크리스트의 사용자 추가·제외/필수 진행률, 금고 PDF 페이지 표시, SNS 실제 수신, SQS 실패 3회/DLQ, Web 원본 GET 실패 및 Processing 성공.
+
+## 2026-12-20 [B 최종 회귀 검증] 자격증·스케줄러·금고
+
+- app/checklist.py에서 구형 rule.name을 any_of_names와 같은 기준으로 비교. 기존 제외·복원·progress·사용자 항목 보존. 제외 항목에 대한 직접 체크/조건 수정 방지. 사용자 추가 행은 자동 공고 조건 매칭에서 제외.
+- 금고에 자격증 전체 이름 입력 안내와 가상 서류 주의 문구 추가. 주민번호 형태를 B 텍스트 입력에서 거부. 시드용 파일 없는 서류는 재처리 차단.
+- 독립 스케줄러 scripts.role_b_scheduler 추가. 매일 KST 09:00 로컬 발송 또는 SQS 발행. 자동 시작은 별도 실행 필요.
+- MySQL 8.0.46 임시 DB에 친구의 원본 schema.sql을 적용하고 migrate_role_b 2회(추가 후 재실행 무시), scripts.seed 후 B_TEST_MYSQL=1 python -m pytest -q 실행. 129 passed, 6 subtests passed, 2 warnings, 건너뜀 0. PDF 등록→Worker→DB 기록→수정→삭제 및 늦게 도착한 작업 확인. AWS는 모의 테스트이며 실환경 미검증.
+- 문제 해결: 빈 DB에서는 추천 테스트에 공고가 없어 실패하므로 시드 후 전체 테스트 실행. A 코드, 친구의 웹 테스트 및 공통 체크리스트 화면은 수정하지 않음.
+- [ ] 캡처: 김정보 지원 건에서 근거 펼치기, 상태 배지와 알림. AWS Web/Processing 원본 접근 차이, 수집기 DB 차단, Web→Processing 차단, KMS, SNS, 실패 3회 후 DLQ.

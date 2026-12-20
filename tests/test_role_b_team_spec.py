@@ -73,14 +73,14 @@ class JobTests(unittest.TestCase):
             self.assertEqual(handle(json.dumps(make_job("process_document",{"user_id":1,"document_id":2}))), {"status":"processed"})
             process.assert_called_once_with(1,2)
     def test_queue_mode(self):
-        with patch.dict(os.environ,{"B_DOCUMENT_JOB_MODE":"local"}), patch("app.role_b_jobs.enqueue") as publish:
-            self.assertIsNone(queue_document(1,2))
-            publish.assert_not_called()
-        with patch.dict(os.environ,{"B_DOCUMENT_JOB_MODE":"sqs"}), patch("app.role_b_jobs.enqueue",return_value="abc") as publish:
+        with patch.dict(os.environ,{"QUEUE_MODE":"local"}), patch("app.role_b_jobs.enqueue") as publish:
+            queue_document(1,2)
+            publish.assert_called_once_with("process_document",{"user_id":1,"document_id":2})
+        with patch.dict(os.environ,{"QUEUE_MODE":"sqs"}), patch("app.role_b_jobs.enqueue",return_value="abc") as publish:
             self.assertEqual(queue_document(1,2),"abc")
             publish.assert_called_once_with("process_document",{"user_id":1,"document_id":2})
     def test_worker_read_local(self):
-        with TemporaryDirectory() as root, patch.dict(os.environ,{"STORAGE_MODE":"local","LOCAL_STORAGE_DIR":root}):
+        with TemporaryDirectory() as root, patch.dict(os.environ,{"STORAGE_MODE":"local","STORAGE_ROOT":root}):
             key=save_file(1,2,io.BytesIO(b"fake document"),".txt")
             self.assertEqual(verify_original(key,1,2),13)
             with self.assertRaises(ValueError):
@@ -92,16 +92,16 @@ class JobTests(unittest.TestCase):
         client=MagicMock()
         client.get_object.return_value={"Body":body}
         with patch.dict(os.environ,{"STORAGE_MODE":"s3"}),patch("worker.role_b_document._s3",return_value=(client,"fake-bucket")):
-            self.assertEqual(verify_original("1/2.pdf",1,2),3)
+            self.assertEqual(verify_original("1/2.txt",1,2),3)
             self.assertTrue(body.closed)
-            client.get_object.assert_called_once_with(Bucket="fake-bucket",Key="1/2.pdf")
+            client.get_object.assert_called_once_with(Bucket="fake-bucket",Key="1/2.txt")
     def test_process_document_rebuilds(self):
         cursor=MagicMock()
         cursor.fetchone.side_effect=[{"id":1},{"s3_key":"1/2.pdf","link_url":None}]
         txn=MagicMock()
         txn.return_value.__enter__.return_value=cursor
-        with patch("worker.role_b_document.transaction",txn),patch("worker.role_b_document.verify_original") as verify,patch("worker.role_b_document.rebuild_active") as rebuild:
-            self.assertEqual(process_document(1,2),{"status":"processed"})
+        with patch("worker.role_b_document.transaction",txn),patch("worker.role_b_document.inspect_original",return_value={"size_bytes":3}) as verify,patch("worker.role_b_document.persist_metadata",return_value=True),patch("worker.role_b_document.rebuild_active") as rebuild:
+            self.assertEqual(process_document(1,2)["status"],"processed")
             verify.assert_called_once_with("1/2.pdf",1,2)
             rebuild.assert_called_once_with(cursor,1)
 

@@ -11,8 +11,9 @@ from app.role_b_config import today_kst
 
 @pytest.fixture
 def env(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOCAL_STORAGE_DIR", str(tmp_path))        # 업로드 파일이 진짜 .storage에 안 남게
+    monkeypatch.setenv("STORAGE_ROOT", str(tmp_path))        # 업로드 파일이 진짜 .storage에 안 남게
     monkeypatch.setenv("STORAGE_MODE", "local")
+    monkeypatch.setenv("QUEUE_MODE", "local")
     from app.role_b_db import transaction
     try:
         with transaction() as cur:

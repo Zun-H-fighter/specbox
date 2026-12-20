@@ -2,13 +2,13 @@
 {% block title %}서류 금고 · SpecBox{% endblock %}
 {% block section_name %}서류 금고{% endblock %}
 {% block content %}
-{% if edit %}<a class="breadcrumb-back" href="/vault"><span aria-hidden="true">←</span> 서류 금고</a>{% endif %}
+{% if edit or new %}<a class="breadcrumb-back" href="/vault"><span aria-hidden="true">←</span> 서류 금고</a>{% endif %}
 <div class="page-head">
-  <div><h1 class="page-title">{{ '서류 정보 수정' if edit else '서류 금고' }}</h1><p class="subtitle">{{ '등록된 서류의 분류와 유효기간을 수정하세요.' if edit else '서류를 한곳에 보관하고 지원 체크리스트에 자동으로 반영하세요.' }}</p></div>
-  {% if not edit %}<a href="#upload" class="button"><span aria-hidden="true">＋</span> 새 서류</a>{% endif %}
+  <div><h1 class="page-title">{{ '서류 정보 수정' if edit else ('새 서류 등록' if new else '서류 금고') }}</h1><p class="subtitle">{{ '등록된 서류의 분류와 유효기간을 수정하세요.' if edit else '서류를 한곳에 보관하고 지원 체크리스트에 자동으로 반영하세요.' }}</p></div>
+  {% if not edit and not new %}<a href="/vault?new=1" class="button"><span aria-hidden="true">＋</span> 새 서류</a>{% endif %}
 </div>
-<div class="{{ 'edit-wrap' if edit else 'vault-grid' }}">
-  {% if not edit %}
+<div class="{{ 'edit-wrap' if edit or new else 'vault-single' }}" style="max-width:1100px">
+  {% if not edit and not new %}
   <section class="panel" data-filter-group>
     <div class="panel-head"><div><h2>내 서류 <span style="color:var(--primary)">{{ docs|length }}</span></h2><p>등록된 서류의 정보 및 보관 상태</p></div></div>
     <div class="toolbar">
@@ -25,12 +25,13 @@
             <div class="row"><span class="pill">{{ types.get(d.doc_type,d.doc_type) }}</span>{% if d.s3_key %}<span class="pill ready dot">원본 보관</span>{% endif %}</div>
             <h3>{{ d.title }}</h3>
             <div class="doc-meta"><span>발급 {{ d.issued_on or '—' }}</span><span>만료 {{ d.expires_on or '—' }}</span>{% if d.score_value %}<span>점수 {{ d.score_value }}</span>{% endif %}</div>
+            {% if d.processing_metadata %}<p class="muted small">{{ '링크 등록 완료' if d.processing_metadata.link_only else '검증 완료' }}{% if d.processing_metadata.size_bytes %} · {{ d.processing_metadata.size_bytes }} bytes{% endif %}{% if d.processing_metadata.pdf_pages %} · PDF {{ d.processing_metadata.pdf_pages }}페이지{% endif %}</p>{% endif %}
           </div>
         </div>
         <div class="doc-action">
           <a class="button secondary compact" href="/vault/{{ d.id }}/edit">수정</a>
           {% if safe_url(d.link_url) %}<a class="button secondary compact" href="{{ safe_url(d.link_url) }}" target="_blank" rel="noopener noreferrer">포트폴리오 ↗</a>{% endif %}
-          {% if queue_mode %}<form class="inline" method="post" action="/vault/{{ d.id }}/process"><button class="secondary compact">재처리 요청</button></form>{% endif %}
+          {% if queue_mode and (d.s3_key or d.link_url) %}<form class="inline" method="post" action="/vault/{{ d.id }}/process"><button class="secondary compact">재처리 요청</button></form>{% endif %}
           <form class="inline" method="post" action="/vault/{{ d.id }}/delete" onsubmit="return confirm('이 서류를 삭제할까요?')"><button class="danger compact">삭제</button></form>
         </div>
       </article>
@@ -38,17 +39,18 @@
     </div>
     <div class="empty" data-filter-empty hidden><div class="empty-mark" aria-hidden="true">⌕</div><strong>일치하는 서류가 없어요</strong><p>검색어나 서류 종류를 바꿔 보세요.</p></div>
     {% else %}
-    <div class="empty"><div class="empty-mark" aria-hidden="true">▤</div><strong>아직 등록된 서류가 없어요</strong><p>새 서류를 등록하면 지원 건의 체크리스트가 자동으로 갱신됩니다.</p><a class="button secondary compact" style="margin-top:16px" href="#upload">새 서류 등록</a></div>
+    <div class="empty"><div class="empty-mark" aria-hidden="true">▤</div><strong>아직 등록된 서류가 없어요</strong><p>새 서류를 등록하면 지원 건의 체크리스트가 자동으로 갱신됩니다.</p><a class="button secondary compact" style="margin-top:16px" href="/vault?new=1">새 서류 등록</a></div>
     {% endif %}
   </section>
   {% endif %}
+  {% if edit or new %}
   <section id="upload" class="panel vault-upload">
     <div class="panel-head"><div><h2>{{ '등록 정보 수정' if edit else '새 서류 등록' }}</h2><p>{{ '원본은 그대로 보관하고 정보만 수정합니다.' if edit else '지원에 필요한 서류의 정보를 입력해 주세요.' }}</p></div></div>
     <div class="panel-body">
       <form id="document-form" method="post" enctype="multipart/form-data" action="{% if edit %}/vault/{{ edit.id }}/edit{% else %}/vault{% endif %}">
         <div class="form-grid">
           <div class="field full"><label for="type">서류 종류</label><select name="doc_type" id="type" required>{% for kind,label in types.items() %}<option value="{{ kind }}" {% if edit and edit.doc_type==kind %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
-          <div class="field full"><label for="title">서류명</label><input id="title" name="title" maxlength="200" required value="{{ edit.title if edit else '' }}" placeholder="예: 졸업예정증명서"></div>
+          <div class="field full"><label for="title">서류명</label><input id="title" name="title" maxlength="200" required value="{{ edit.title if edit else '' }}" placeholder="예: 졸업예정증명서" aria-describedby="certificate-help"><p class="field-note" id="certificate-help">자격증은 서류명에 정확한 자격증 이름을 입력하세요. 예: 정보처리기사</p></div>
           <div class="field"><label for="issued">발급일</label><input id="issued" name="issued_on" type="date" value="{{ edit.issued_on if edit and edit.issued_on else '' }}"></div>
           <div class="field"><label for="expires">만료일</label><input id="expires" name="expires_on" type="date" value="{{ edit.expires_on if edit and edit.expires_on else '' }}"></div>
           <div class="field exam-field"><label for="exam">시험 종류</label><select id="exam" name="exam_name"><option value="">선택</option>{% for group,tests in exam_types.items() %}{% for test in tests %}<option value="{{ test }}" data-exam-group="{{ group }}" {% if edit and exam(edit)==test %}selected{% endif %}>{{ test }}</option>{% endfor %}{% endfor %}</select></div>
@@ -56,11 +58,12 @@
           <div class="field full portfolio-field"><label for="link">포트폴리오 링크</label><input id="link" name="link_url" type="url" maxlength="500" value="{{ edit.link_url if edit and edit.link_url else '' }}" placeholder="https://"><p class="field-note">포트폴리오는 파일 대신 링크만 등록할 수 있습니다.</p></div>
           {% if not edit %}<div class="field full"><label for="file">원본 파일</label><div class="file-box"><input type="file" id="file" name="file" accept=".pdf,.png,.jpg,.jpeg,.docx,.txt"><p class="field-note">PDF, PNG, JPG, DOCX, TXT · 최대 10 MB</p></div></div>{% endif %}
         </div>
-        <div class="notice">{% if edit %}원본을 변경하려면 새 서류를 등록한 뒤 이전 서류를 삭제하세요.{% else %}서류 원본은 안전하게 보관하며 이 화면에서는 다운로드를 제공하지 않습니다.{% endif %}</div>
-        <div class="form-footer"><div class="row"><button type="submit">{{ '변경사항 저장' if edit else '서류 등록하기' }}</button>{% if edit %}<a class="button secondary" href="/vault">취소</a>{% endif %}</div></div>
+        <div class="notice">주민등록번호 등 개인정보가 없는 가상 서류만 사용하세요. {% if edit %}원본을 변경하려면 새 서류를 등록한 뒤 이전 서류를 삭제하세요.{% else %}서류 원본은 안전하게 보관하며 이 화면에서는 다운로드를 제공하지 않습니다.{% endif %}</div>
+        <div class="form-footer"><div class="row"><button type="submit">{{ '변경사항 저장' if edit else '서류 등록하기' }}</button><a class="button secondary" href="/vault">취소</a></div></div>
       </form>
     </div>
   </section>
+  {% endif %}
 </div>
 {% endblock %}
 {% block scripts %}
@@ -68,7 +71,10 @@
 (function(){
   const type=document.getElementById('type'),exam=document.getElementById('exam'),score=document.getElementById('score'),link=document.getElementById('link'),file=document.getElementById('file'),issued=document.getElementById('issued'),expires=document.getElementById('expires');
   const form=document.getElementById('document-form');
+  if(!form)return;
   function fields(){
+    document.getElementById('certificate-help').hidden=type.value!=='certificate';
+    document.getElementById('title').placeholder=type.value==='certificate'?'예: 정보처리기사':'예: 졸업예정증명서';
     const isLang=['english_score','english_speaking'].includes(type.value);
     const isCert=['graduation','graduation_expected','enrollment','transcript'].includes(type.value);
     const isPortfolio=type.value==='portfolio';

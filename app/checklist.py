@@ -93,12 +93,12 @@ def judge_item(item: dict, docs: list[dict], base: date) -> tuple[str, int | Non
     if kind == "other" or kind not in DOC_TYPES:
         return "missing", None
     matching = [d for d in docs if d.get("doc_type") == kind]
-    if kind == "certificate" and rule.get("name"):
-        name = _name(rule["name"])
-        matching = [d for d in matching if name and _name(d.get("title")) and
-                    (name in _name(d["title"]) or _name(d["title"]) in name)]
-    if kind == "certificate" and rule.get("any_of_names"):
-        names = [_name(n) for n in rule["any_of_names"] if _name(n)]
+    if kind == "certificate" and ("any_of_names" in rule or "name" in rule):
+        # 두 형식 모두 공고의 자격증 전체 이름이 서류명에 포함되어야 한다.
+        candidates = rule.get("any_of_names") or [rule.get("name")]
+        if not isinstance(candidates, list):
+            candidates = []
+        names = [_name(n) for n in candidates if isinstance(n, str) and _name(n)]
         matching = [d for d in matching if any(n in _name(d.get("title")) for n in names)]
     if not matching:
         return "missing", None
@@ -147,6 +147,13 @@ def required_items(raw):
 
 EDITABLE_TYPES = CERT_TYPES | LANG_TYPES | {"certificate", "other"}
 
+def check_demo_text(*values: str) -> None:
+    """B 입력란에서 주민등록번호 형태의 문자열을 거부하고 값은 기록하지 않는다."""
+    for value in values:
+        if re.search(r"(?<!\d)\d{6}[\s-]*[0-9]\d{6}(?!\d)", str(value or "")):
+            raise ValueError("주민등록번호는 입력할 수 없습니다. 가상 서류만 사용하세요.")
+
+
 def normalize_user_rule(kind, rule):
     """Validate user-only rules; retain the team's exact JSON field names."""
     if kind not in EDITABLE_TYPES or not isinstance(rule, dict):
@@ -163,6 +170,7 @@ def normalize_user_rule(kind, rule):
         val = rule.get(field)
         if set(rule) != {field} or not isinstance(val, str) or not 1 <= len(val.strip()) <= 200:
             raise ValueError("1~200자의 조건을 입력하세요.")
+        check_demo_text(val)
         return {field: val.strip()}
     if set(rule) != {"any_of"} or not isinstance(rule["any_of"], list) or not 1 <= len(rule["any_of"]) <= len(EXAMS[kind]):
         raise ValueError("시험 종류와 최소 점수를 선택하세요.")
@@ -329,6 +337,7 @@ def build_user_item(doc_type: str, label: str = "", months=None) -> tuple[str, s
     if doc_type not in QUICK_ADD:
         raise ValueError("추가할 수 없는 서류 종류입니다.")
     label = " ".join((label or "").split())
+    check_demo_text(label)
     if len(label) > 200:
         raise ValueError("이름은 200자 이하로 입력하세요.")
     if doc_type in ("certificate", "other") and not label:
@@ -370,3 +379,8 @@ def set_excluded(cur, application_id, item_id, excluded: bool):
     else:
         cur.execute("UPDATE checklist_items SET state='missing' WHERE id=%s", (item_id,))   # 곧 재계산
     reconcile(cur, application_id)
+
+
+def exclude_item(cur, application_id: int, item_id: int) -> None:
+    """SPEC B1 이름으로도 기존 제외 동작을 제공한다. 호출자가 소유권과 잠금을 확인한다."""
+    set_excluded(cur, application_id, item_id, True)

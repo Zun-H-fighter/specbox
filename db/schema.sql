@@ -61,6 +61,7 @@ CREATE TABLE documents (
   score_value VARCHAR(20),
   s3_key VARCHAR(500),
   link_url VARCHAR(500),
+  processing_metadata JSON NULL,  -- Processing 검증 결과(크기·확장자·PDF 페이지 수)
   uploaded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (user_id) REFERENCES users (id)
 ) DEFAULT CHARSET = utf8mb4;

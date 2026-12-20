@@ -8,3 +8,4 @@ boto3
 pytest
 python-multipart
 httpx
+pypdf
