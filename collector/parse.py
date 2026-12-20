@@ -6,6 +6,8 @@ import json
 import re
 from datetime import date, datetime
 
+from collector.keywords import KEYWORD_DICT
+
 
 # ---------------------------------------------------------------- 정규화
 
@@ -138,3 +140,27 @@ def extract_required_docs(posting: dict) -> list[dict]:
                              rule={"text": "취업지원대상자 증명서"}, optional=True))
 
     return docs
+
+
+# ---------------------------------------------------------------- 키워드
+
+MAX_KEYWORDS = 8
+MAX_CERT_KEYWORDS = 3   # 자격증이 13개여도 칩이 자격증으로만 차지 않게
+_KW_PATTERNS = [(name, re.compile(f"(?<![A-Za-z]){pat or re.escape(name)}(?![A-Za-z])", re.I))
+                for name, pat in KEYWORD_DICT]
+
+
+def extract_keywords(posting: dict) -> list[str]:
+    """추천·화면용 키워드 최대 8개. 순서: 자격증(최대 3) → 사전 매칭 → NCS 직무명.
+
+    사전은 제목·응시자격·전형방법에서만 찾는다. 우대사항(preference_*)은 취업지원대상자·장애인 같은
+    사회형평 목록이라 보지 않는다(SPEC 2절).
+    """
+    qual = posting.get("qualification_raw") or ""
+    text = "\n".join([posting.get("title") or "", qual, posting.get("process_raw") or ""])
+    no_brackets = re.sub(r"\([^)]*\)|\[[^\]]*\]", "", qual)  # extract_required_docs와 같은 전처리
+
+    found: list[str] = list(dict.fromkeys(re.findall(CERT_PATTERN, no_brackets)))[:MAX_CERT_KEYWORDS]
+    found += [name for name, rx in _KW_PATTERNS if rx.search(text)]
+    found += [n.strip() for n in (posting.get("ncs_names") or "").split(",") if n.strip()]  # 직무가 많은 공고에서 사전 매칭을 밀어내지 않게 마지막
+    return list(dict.fromkeys(found))[:MAX_KEYWORDS]

@@ -83,3 +83,23 @@ def test_serviceKey_마스킹(monkeypatch):
     monkeypatch.setenv("DATA_GO_KR_KEY", "SECRET/abc==")
     s = _mask("404 for url: https://x/list?serviceKey=SECRET%2Fabc%3D%3D&pageNo=1 key=SECRET/abc==")
     assert "SECRET" not in s and "serviceKey=***&pageNo=1" in s
+
+
+def test_keywords_307319(posting_307319):
+    from collector.parse import extract_keywords
+    kw = extract_keywords(posting_307319)
+    assert len(kw) <= 8
+    assert "에너지관리기사" in kw and "정보통신" in kw
+    for bad in ("취업지원대상자", "국가유공자", "장애인", "보훈", "통신기사", "산업기사"):
+        assert not any(bad in k for k in kw)
+
+
+def test_keywords_사전매칭_경계():
+    from collector.parse import extract_keywords
+    p = {"title": "정보보안 신입", "qualification_raw": "Python 가능자, SQLD 우대, TOEIC 700 이상, AI 활용",
+         "ncs_names": "정보통신", "process_raw": None}
+    kw = extract_keywords(p)
+    assert "정보통신" in kw
+    assert {"Python", "SQLD", "TOEIC", "인공지능", "정보보안"} <= set(kw)
+    assert "SQL" not in kw       # SQLD 안의 SQL은 따로 잡지 않는다
+    assert extract_keywords({}) == []

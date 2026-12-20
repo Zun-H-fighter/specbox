@@ -39,3 +39,11 @@
 
 ### 트러블슈팅
 - `pytest -q`가 `collector/test_alio_api.py`를 테스트로 수집 → import 시점에 실제 API를 호출(호출 한도 소모)하고 `samples/alio_*.json`을 오늘 응답으로 덮어씀(sn 307319 → 308048, 회귀 테스트 깨짐). `git checkout -- samples/`로 복구, `pytest.ini`에 `testpaths = tests`를 두어 재발 방지. 교훈: 모듈 최상위에서 API를 부르는 스크립트에 `test_` 접두사를 쓰지 말 것.
+
+## 2026-12-20 [P0-A4] 키워드 추출 `extract_keywords`
+- `collector/parse.py`에 `extract_keywords(posting)` 추가, 사전은 `collector/keywords.py`(IT 기술·자격증·어학 약 55개). 순서는 자격증(최대 3) → 사전 매칭(제목·응시자격·전형방법) → NCS 직무명, 최대 8개.
+- 우대사항(`preference_*`)은 검색 대상에서 뺐다 — 취업지원대상자·장애인 같은 사회형평 목록이라 역량 키워드가 아니다(SPEC 2절). 자격증은 `extract_required_docs`와 같은 괄호 전처리를 써서 통신기사·산업기사가 안 섞인다.
+- 영문 토큰은 앞뒤 영문자 경계로 매칭해 `SQLD` 안의 `SQL`을 따로 잡지 않는다.
+- 확인 방법: `pytest -q` 12 passed. sn=307319 → `['에너지관리기사','공조냉동기계기사','건축설비기사','경비.청소','정보통신']`, 사회형평 문구 없음. 샘플 목록 5건도 출력 확인(수자원공사 AI 인턴 → 빅데이터·데이터 분석·인공지능 등).
+- 가정: NCS 직무명이 많은 공고에서 NCS가 8칸을 다 차지해 사전 매칭이 밀리는 문제가 있어 NCS를 마지막에 둠. 대신 그런 공고는 `정보통신`이 잘릴 수 있는데, NCS 일치는 추천 점수에서 `ncs_codes`로 따로 계산하므로 영향 없다.
+- [ ] 캡처: 공고별 `extract_keywords` 출력(위 5건)
