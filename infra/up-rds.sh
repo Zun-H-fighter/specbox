@@ -65,6 +65,10 @@ fi
 echo "[3/4] RDS 인스턴스"
 if [[ -n "$status" ]]; then
   say "= $DBID 이미 있음 (상태 $status)"
+  if [[ "$status" == "stopping" ]] && (( ! DRY )); then   # down.sh 직후: 중지가 끝나야 시작할 수 있다
+    say "  중지 진행 중 — 끝날 때까지 대기(최대 15분)…"
+    for i in $(seq 1 90); do status=$(db_field DBInstanceStatus); [[ "$status" == "stopped" ]] && break; sleep 10; done
+  fi
   if [[ "$status" == "stopped" ]] && (( ! DRY )); then aws rds start-db-instance --db-instance-identifier "$DBID" >/dev/null; say "  중지 상태라 시작함"; fi
 elif (( DRY )); then say "+ $DBID 만들 예정 (mysql 8.0 / db.t3.micro / 20GB gp3 / 단일 AZ / 비공개 / 백업 보존 0일)"
 else
