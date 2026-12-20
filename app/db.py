@@ -11,10 +11,10 @@ from pymysql.cursors import DictCursor
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 
-def get_conn() -> pymysql.connections.Connection:
+def get_conn(connect_timeout: int = 5) -> pymysql.connections.Connection:
     return pymysql.connect(
         host=os.environ["DB_HOST"], port=int(os.environ.get("DB_PORT", 3306)),
         user=os.environ["DB_USER"], password=os.environ["DB_PASSWORD"],
         database=os.environ["DB_NAME"], charset="utf8mb4", autocommit=False,
-        cursorclass=DictCursor, connect_timeout=5,
+        cursorclass=DictCursor, connect_timeout=connect_timeout,
     )

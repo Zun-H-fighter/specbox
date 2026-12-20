@@ -72,12 +72,25 @@ def reschedule_reissue(cur, app, day, today):
                    AND sent_at IS NULL AND send_on<>%s""", (app["id"], day))
     _insert(cur, app, "reissue_reminder", day)
 
+def render_mail(row, label, base_url):
+    """로컬 발송 시뮬레이션용 메일 본문. 받는 사람 주소는 로그에 남기지 않고 이름만 쓴다."""
+    deadline = row.get("deadline")
+    return "\n".join([
+        "---------- [메일 시뮬레이션] ----------",
+        f"받는 사람: {row.get('recipient_name') or '사용자'} 님",
+        f"제목: [스펙박스] {label} — {row['title']}",
+        f"{row['company']} 공고{f' (마감 {deadline})' if deadline else ''}의 제출서류 알림입니다.",
+        f"확인하기: {base_url}/applications/{row['application_id']}",
+        "제출서류는 공고문을 기준으로 확인하세요.",
+        f"(dedup_key={row['dedup_key']})",
+        "--------------------------------------"])
+
 def send_message(row):
     label = KIND_LABEL[row["kind"]]
     message = f"SpecBox: {label} — {row['company']} / {row['title']}"
     mode = setting("NOTIFY_MODE", "console")
     if mode == "console":
-        print(f"[{row['dedup_key']}] {message}", flush=True)
+        print(render_mail(row, label, setting("APP_BASE_URL", "http://localhost:8000")), flush=True)
     elif mode == "sns":
         import boto3
         topic = setting("B_SNS_TOPIC_ARN")
@@ -90,7 +103,8 @@ def send_message(row):
     else:
         raise ValueError("NOTIFY_MODE must be console or sns")
 
-def dispatch_due(force=False):
+def dispatch_due(force=False, application_id=None):
+    """오늘 보낼 알림 발송. application_id를 주면 그 지원 건 것만(시연·테스트가 다른 알림을 소진하지 않게)."""
     now = datetime.now(KST)
     day = now.date()
     if now.hour < 9 and not force:
@@ -99,7 +113,8 @@ def dispatch_due(force=False):
     with transaction() as cur:
         cur.execute("""SELECT n.id FROM notifications n JOIN applications a ON a.id=n.application_id
                        WHERE n.sent_at IS NULL AND n.send_on=%s AND a.status='active'
-                       ORDER BY n.id""", (day,))
+                         AND (%s IS NULL OR n.application_id=%s)
+                       ORDER BY n.id""", (day, application_id, application_id))
         ids = [row["id"] for row in cur.fetchall()]
     for notif_id in ids:
         with transaction() as cur:
@@ -110,9 +125,11 @@ def dispatch_due(force=False):
                 continue
             from app.role_b_db import lock_user
             lock_user(cur, owner["user_id"])
-            cur.execute("""SELECT n.*,p.org_name AS company,p.title FROM notifications n
+            cur.execute("""SELECT n.*,p.org_name AS company,p.title,p.deadline,u.name AS recipient_name
+                           FROM notifications n
                            JOIN applications a ON a.id=n.application_id
                            JOIN postings p ON p.id=a.posting_id
+                           JOIN users u ON u.id=n.user_id
                            WHERE n.id=%s AND n.sent_at IS NULL AND n.send_on=%s
                              AND a.status='active' FOR UPDATE""", (notif_id, day))
             row = cur.fetchone()

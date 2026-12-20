@@ -161,3 +161,17 @@
 ### 트러블슈팅
 - 새 라우트가 B의 `posting.html` 체크리스트를 복제하는 구조라 B 코드와 화면이 둘이 되는 문제 → B의 옛 상세 라우트를 리다이렉트로 바꿔 화면을 하나로 통일. B의 POST 라우트(조건 수정·상태 변경·재발급 일정)는 그대로 재사용한다.
 - 사용자 항목이 `reconcile`에서 지워질 구조였다(`used`에 없는 행 삭제) → 테스트로 먼저 재현 가능한 시나리오(추가 후 2회 재계산)를 만들고 `origin` 기준으로 분리.
+
+## 2026-12-20 [P0-C7] `/health`가 DB까지 확인
+- `GET /health`: `SELECT 1`(연결 제한 2초)이 되면 200 `{"status":"ok","db":"ok"}`, 실패하면 **503** `{"status":"unhealthy","db":"down"}`. 예외 문구(호스트명 등)는 응답에 싣지 않고 서버 로그에만 남긴다. ALB 대상 그룹이 DB 장애 인스턴스를 빼게 하려는 것.
+- 확인 방법: `pytest -q`(DB 정상 200, 연결 실패 목·쿼리 실패 목은 503이고 응답에 원인 없음). **실제 DB를 내려서 503이 되는 것은 아직 안 봤다** — 로컬 DB를 내리면 사용자가 띄운 서버(8000)까지 영향이 가서 안 했고, AWS에서 RDS 중지/보안그룹 차단으로 확인한다(P0-I5).
+- [ ] 캡처(AWS 단계): DB 장애 시 대상 그룹에서 인스턴스가 unhealthy가 된 화면
+
+## 2026-12-20 [P0-B4] Worker에 B 작업 연결, 콘솔 메일 본문 발송 (B 대행 부분)
+- `worker/jobs/b_jobs.py`: `send_notifications`(B의 `dispatch_due`), `process_document`(B의 `process_document`), `fail_test`(시연용 일부러 실패)를 Worker 핸들러 형식으로 연결하고 `worker/main.py`의 `HANDLERS`에 등록. 실패는 삼키지 않는다(메시지는 큐에 남음 → SQS에서는 재시도·DLQ). B의 `parse_job`은 `ingest_postings`·`fail_test`를 모르므로 B 자체 SQS 폴러(`role_b_sqs.py`)는 쓰지 않고 우리 Worker 한 곳에서 처리한다.
+- `worker/notify.py`(B 코드 수정): 콘솔 발송이 한 줄이 아니라 메일 본문 형태(받는 사람 이름·제목·공고·마감·확인 링크·"공고문을 기준으로 확인하세요")를 출력한다. 받는 사람 이메일은 출력하지 않는다. `dispatch_due`에 `application_id` 옵션 추가(그 지원 건 알림만 발송).
+- **테스트가 데모 알림을 소진할 뻔한 문제**: `dispatch_due(force=True)`는 오늘 보낼 알림 전부를 발송 처리하므로, 내일(12/21) 데모 알림이 예약된 상태에서 테스트를 돌리면 SNS 메일 캡처용 알림이 "발송 완료"가 된다. 오늘은 날짜가 달라 무사했음을 확인(발송 0건/총 4건). `application_id`로 제한하고, "다른 지원 건 알림은 건드리지 않는다" 테스트를 추가했다.
+- 확인 방법: `pytest -q` 105 passed(+`B_TEST_MYSQL=1` 107 passed): 큐에 `send_notifications` → `worker.main --once` → 콘솔 메일 본문 출력·`sent_at` 기록, 같은 발송 2회에도 메일 1건(멱등), `process_document` 처리, `fail_test`는 예외·큐에 남음, 알 수 없는 작업 거부.
+- 한계: SNS 발송 경로(`NOTIFY_MODE=sns`)는 B 코드가 `B_SNS_TOPIC_ARN`·`B_ALLOW_DEMO_SNS=1`·리전 기본값 `ap-northeast-2`를 요구한다. 랩(us-east-1)·우리 설정 이름으로 맞추는 건 P1-I11에서. 09:00 KST 이전에는 발송하지 않는 제한(`dispatch_due`)은 유지(시연은 `force`).
+- 사람이 할 일(캡처): **내일 12/21 09:00 KST 이후**에 데모 알림 2건(재응시·재발급)이 보내진다. 그 전에 `pytest`를 돌려도 이제는 소진되지 않는다. 캡처 절차: `python -c "from common.jobs_queue import send_job; send_job('send_notifications', {})"` → `python -m worker.main --once`로 콘솔 메일 본문 출력 화면. 이후 `/role-b/notifications`에서 "발송 완료"로 바뀐 화면.
+- [ ] 캡처: 콘솔 메일 본문 출력, 알림 목록의 "발송 완료" 전환

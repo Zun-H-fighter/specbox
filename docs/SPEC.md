@@ -34,8 +34,8 @@
 | 데이터 소스 | ✅ 공공데이터포털 15125273 승인(2028-11-27까지). 고용24는 개인회원 사용 불가라 폐기 |
 | `collector/parse.py`, `fetch.py` | ✅ P0-A1~A2: 순수 함수 분리, 키워드 추출(A4), 수집 main(S3 저장 → 큐, DB 미사용) |
 | `worker/` | ✅ P0-A3 ingest, P0-A5 추천 점수, `--once` 로컬 실행 |
-| 웹 `app/main.py` | `/health`만 있음 (P0-C2~C7 예정). 설정·DB·코드표·시드(`python -m scripts.seed`)는 P0-C1에서 완료 |
-| Worker, 서류 금고, 체크리스트, 알림 | ❌ 없음 (B 담당이었음. `feat/vault` 브랜치 원격에 없음 — 사용자에게 팀원 진행 상황 확인) |
+| 웹 `app/` | ✅ P0-C1~C5·C7: 사용자 선택(쿠키)·프로필·추천 목록 `/`·공고 상세 `/postings/{id}`·체크리스트 `/applications/{id}`·서류 금고 `/vault`·알림 `/role-b/notifications`, `/health`는 DB 확인(503) / ⏸ P0-C6(화면 품질: 모바일 폭·빈 상태 다듬기)는 AWS 이후로 미룸 |
+| 서류 금고·체크리스트·알림 (B 영역) | ✅ `feat/vault`(rinda1234) 병합 후 새 스키마에 맞춤 + `excluded`·사용자 추가·진행률 보완 = **B 대행 부분 있음**(WORKLOG "B 통합"·"C5"). Worker가 `send_notifications`·`process_document`·`fail_test`를 처리 |
 | AWS 인프라 | ❌ 아직 안 만듦. 설계와 설정값은 이 문서 5절 |
 
 확인된 API 사실 (`samples/alio_*.json`이 증거):

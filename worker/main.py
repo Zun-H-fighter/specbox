@@ -9,10 +9,14 @@ import sys
 from app.db import get_conn
 from common.jobs_queue import local_queue_path
 from worker.jobs import ingest, recommend
+from worker.jobs import b_jobs
 
 HANDLERS = {
     "ingest_postings": ingest.handle,
     "recommend_batch": recommend.handle,
+    "process_document": b_jobs.process_document,
+    "send_notifications": b_jobs.send_notifications,
+    "fail_test": b_jobs.fail_test,
 }
 
 
