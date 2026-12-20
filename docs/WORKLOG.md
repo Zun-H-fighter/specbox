@@ -248,3 +248,10 @@
 - 에러: 첫 실행에서 1번이 FAIL → 원인: 읽기는 실제로 막혔는데(403 Forbidden) `aws s3 cp`가 먼저 `HeadObject`를 불러 "AccessDenied" 문구 대신 "Forbidden"이 나와 내 검사 문구와 안 맞았다 → 해결: `aws s3api get-object`로 바꿔 실제 "AccessDenied" 메시지를 증거로 남김.
 - 에러: 증거 로그에 **AWS 계정 번호(12자리)** 가 찍힘(프로브 PUT 거부 메시지의 역할 ARN) → 해결: 커밋 전에 로그를 가렸고, `verify.sh` 출력 전체에서 12자리 숫자를 `<account>`로 치환하도록 수정. 이후 로그에 잔존 0건 확인.
 - [ ] 캡처: `bash infra/verify.sh` 실행 화면(터미널 전체), 콘솔에서 원본 버킷 정책 두 Deny, Web 인스턴스에서의 AccessDenied 장면은 로그로 대체 가능
+
+## 2026-12-20 [P0-I8 보충] AWS 데모 데이터(시드)와 e2e
+- Web 인스턴스에서 `scripts.seed` 실행(SSM Run Command, DB 비밀번호는 환경 파일에서 프로세스로만 전달): 사용자 2·샘플 공고 2·가짜 서류·지원 건. AWS RDS에서의 추천 점수가 로컬과 같다(김정보 0.85/0.35, 박경영 0.70/0.15) → `docs/evidence/logs/P0-I8_aws_seed.txt`.
+- `bash infra/e2e.sh`(→ `scripts/e2e_aws.py`): ALB 주소로 `/health`(DB 확인) → 사용자 선택 → 추천 목록(점수 85·35) → 공고 상세(출처·원문 링크) → 지원 등록 → 체크리스트 → **서류 업로드(Web→S3 PUT)** → 큐가 비고 DLQ 0건 → 시험 서류 삭제. 통과 → `docs/evidence/logs/P0-I8_e2e.txt`.
+- **"Worker가 처리했다"는 증거의 약점과 보강**: e2e에서 5초 뒤 큐가 비어 있었다는 사실만으로는 "처리되어 비었다"와 "애초에 안 들어갔다"를 구분할 수 없었다. CloudWatch 지표로 21:10에 `NumberOfMessagesSent=1`·`NumberOfMessagesDeleted=1`을 확인했다(Worker는 성공해야만 삭제하므로, 업로드 → 큐 → Worker의 S3 읽기 → 삭제가 실제로 일어난 증거). 로그 파일 끝에 덧붙임.
+- 한계: 업로드 후 체크리스트 진행률이 "필수 3개 중 0개"로 안 바뀌었다 — 시험 서류가 공고의 필수 항목(재응시·재발급 대상 등)에 맞지 않는 종류라서이고, 로컬 흐름 테스트(`tests/test_application_flow.py`)에서는 재계산이 확인된다. AWS에서 진행률 변화를 보여야 하면 공고 항목에 맞는 서류(예: AI 인턴의 졸업증명서)로 시연한다.
+- [ ] 캡처: ALB 주소로 접속한 추천 목록(점수·근거 칩), 공고 상세(출처·원문 링크), 체크리스트 화면, 서류 금고 화면. (e2e 시험 서류는 이미 지워져 금고에 남지 않음)
