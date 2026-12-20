@@ -24,25 +24,18 @@ class WebTests(unittest.TestCase):
         self.assertIn("/role-b/applications/{app_id}/items/{item_id}/rule", schema["paths"])
         self.assertIn("/vault/{doc_id}/process",schema["paths"])
 
-    def test_posting_renders_editable_vs_official(self):
-        cursor=MagicMock()
-        cursor.fetchone.side_effect=[
-            {"id":8,"company":"샘플 기업","title":"가상 공고","source":"sample",
-             "deadline":date(2027,1,1),"url":"https://example.invalid/",
-             "required_docs":[{"doc_type":"transcript","rule":{}},{"doc_type":"certificate","rule":{"name":"정보처리기사"}}]},
-            {"id":9,"status":"active"}]
-        cursor.fetchall.side_effect=[
-            [{"id":1,"doc_type":"transcript","rule":'{"issued_within_months":3}',"state":"missing","document_title":None},
-             {"id":2,"doc_type":"certificate","rule":'{"name":"정보처리기사"}',"state":"missing","document_title":None}],
-            []]
-        txn=MagicMock()
-        txn.return_value.__enter__.return_value=cursor
-        with patch("app.role_b.transaction",txn):
-            result=self.client.get("/role-b/postings/8")
-        self.assertEqual(result.status_code,200)
-        self.assertIn("/role-b/applications/9/items/1/rule",result.text)
-        self.assertNotIn("/role-b/applications/9/items/2/rule",result.text)
-        self.assertIn('value="3"',result.text)
+    def test_old_posting_url_redirects(self):
+        """화면을 /applications/{id}·/postings/{id}로 합쳤다(P0-C5). 옛 주소는 지원 건 유무에 따라 보낸다.
+        체크리스트 렌더링 규칙(공고가 명시한 조건은 수정 불가)은 tests/test_application_page.py에서 검증."""
+        for row, target in (({"id": 9}, "/applications/9"), (None, "/postings/8")):
+            cursor=MagicMock()
+            cursor.fetchone.return_value=row
+            txn=MagicMock()
+            txn.return_value.__enter__.return_value=cursor
+            with patch("app.role_b.transaction",txn):
+                result=self.client.get("/role-b/postings/8",follow_redirects=False)
+            self.assertEqual(result.status_code,303)
+            self.assertEqual(result.headers["location"],target)
 
     def _rule_request(self, official):
         cursor=MagicMock()

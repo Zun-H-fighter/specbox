@@ -229,3 +229,12 @@ details.raw summary::-webkit-details-marker{display:none}details.raw summary h2{
 details.raw[open] summary{border-bottom:1px solid var(--line)}
 .rawtext{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.7;padding-top:18px}
 .source-note{margin:24px 2px 4px;font-size:12px;color:var(--muted)}
+/* C5: 체크리스트 */
+.pill.excluded{background:#f1f3f2;color:#7b8b85;border-color:#dfe5e3}
+.check-icon.excluded{background:#f1f3f2;color:#9aa8a3}
+.check-item.excluded{opacity:.62}.check-item.excluded h3{text-decoration:line-through;text-decoration-color:#9aa8a3}
+.check-item h3 .pill{margin-left:6px;vertical-align:middle;font-size:11px}
+.notice.guide{border-color:#cfe7df;background:#f4faf8}
+details.evidence{margin-top:8px;font-size:13px}details.evidence summary{cursor:pointer;color:var(--primary-dark);font-weight:650}
+details.evidence blockquote{margin:8px 0 4px;padding:8px 12px;border-left:3px solid #9fccc2;background:#f7faf9;color:#3f5650;overflow-wrap:anywhere}
+.quick-add{padding:22px 25px 25px;border-top:1px solid var(--line)}.quick-add h2{margin:0 0 4px;font-size:16px}

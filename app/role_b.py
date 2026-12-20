@@ -23,7 +23,7 @@ from worker.notify import KIND_LABEL, reschedule_reissue
 router = APIRouter()
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "role_b_templates"))
 STATES = {"ready": "준비 완료", "missing": "미보유", "reissue_needed": "재발급 필요",
-          "retest_needed": "재응시 필요"}
+          "retest_needed": "재응시 필요", "excluded": "제외됨"}
 STATUS = {"active": "준비 중", "submitted": "제출 완료", "closed": "종료"}
 log = logging.getLogger(__name__)
 
@@ -222,40 +222,13 @@ def remove_document(doc_id: int, user_id: int = Depends(current_user)):
         fail("DB 삭제는 완료됐지만 원본 삭제가 실패했습니다. 관리자에게 문의하세요.", 502)
     return redirect("/vault")
 
-@router.get("/role-b/postings/{posting_id}", response_class=HTMLResponse)
-def posting_detail(posting_id: int, request: Request, user_id: int = Depends(current_user)):
+@router.get("/role-b/postings/{posting_id}")
+def posting_detail(posting_id: int, user_id: int = Depends(current_user)):
+    """예전 B 화면 주소. 화면은 하나로 합쳤다: 지원 건이 있으면 /applications/{id}, 없으면 공고 정보 /postings/{id}."""
     with transaction() as cur:
-        cur.execute("SELECT *, org_name AS company, source_url AS url, qualification_raw AS requirements_text FROM postings WHERE id=%s", (posting_id,))
-        posting = cur.fetchone()
-        if not posting:
-            fail("공고를 찾을 수 없습니다.", 404)
-        cur.execute("SELECT * FROM applications WHERE posting_id=%s AND user_id=%s", (posting_id, user_id))
+        cur.execute("SELECT id FROM applications WHERE posting_id=%s AND user_id=%s", (posting_id, user_id))
         application = cur.fetchone()
-        items, notifications = [], []
-        if application:
-            cur.execute("""SELECT c.*,d.title AS document_title FROM checklist_items c
-                           LEFT JOIN documents d ON d.id=c.document_id
-                           WHERE c.application_id=%s ORDER BY c.id""", (application["id"],))
-            items = cur.fetchall()
-            assignments = {row["id"]: source for source, row, _ in
-                           match_items(required_items(posting["required_docs"]), items) if row}
-            for item in items:
-                item["rule"] = decode_json(item["rule"], {}) or {}
-                source = assignments.get(item["id"])
-                item["editable"] = bool(source is not None and not source["rule"]
-                                        and item["doc_type"] in EDITABLE_TYPES)
-                item["exam_mins"] = {
-                    normalize_exam(option["test"]): option.get("min", "")
-                    for option in item["rule"].get("any_of", [])
-                }
-            cur.execute("SELECT * FROM notifications WHERE application_id=%s ORDER BY send_on,id",
-                        (application["id"],))
-            notifications = cur.fetchall()
-    return page(request, "posting.html", posting=posting, application=application, items=items,
-                requirements=required_items(posting["required_docs"]), notifications=notifications,
-                ready=sum(item["state"] == "ready" for item in items),
-                tomorrow=today_kst()+timedelta(days=1),
-                last_reminder_day=(posting["deadline"]-timedelta(days=1)) if posting["deadline"] else None)
+    return redirect(f"/applications/{application['id']}" if application else f"/postings/{posting_id}")
 
 @router.post("/role-b/postings/{posting_id}/apply")
 def apply(posting_id: int, user_id: int = Depends(current_user)):

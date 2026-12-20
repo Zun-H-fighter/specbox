@@ -88,6 +88,8 @@ def _score_ok(exam, score, minimum):
 def judge_item(item: dict, docs: list[dict], base: date) -> tuple[str, int | None]:
     kind = item["doc_type"]
     rule = item.get("rule") or {}
+    if item.get("state") == "excluded":
+        return "excluded", None
     if kind == "other" or kind not in DOC_TYPES:
         return "missing", None
     matching = [d for d in docs if d.get("doc_type") == kind]
@@ -245,30 +247,48 @@ def reconcile(cur, application_id, base=None):
     cur.execute("SELECT * FROM documents WHERE user_id=%s", (app["user_id"],))
     docs = cur.fetchall()
     cur.execute("SELECT * FROM checklist_items WHERE application_id=%s ORDER BY id", (application_id,))
-    old = cur.fetchall()
+    old_all = cur.fetchall()
+    old = [r for r in old_all if r.get("origin", "auto") == "auto"]      # 공고 자동 후보에서 온 행
+    user_rows = [r for r in old_all if r.get("origin") == "user"]        # 사용자가 직접 추가한 행(공고가 바뀌어도 지우지 않는다)
     states, used = [], set()
     today = base or today_kst()
     deadline = as_date(app["deadline"]) or today
     for item, existing, rule in match_items(required_items(app["required_docs"]), old):
         kind = item["doc_type"]
+        label = item.get("label") or DOC_TYPES[kind]
+        if existing and existing["state"] == "excluded":                 # 사용자가 제외한 항목은 재계산해도 제외 유지
+            used.add(existing["id"])
+            cur.execute("UPDATE checklist_items SET label=%s, optional=%s, evidence=%s WHERE id=%s",
+                        (label, item.get("optional", False), item.get("evidence"), existing["id"]))
+            continue
         state, doc_id = judge_item({"doc_type": kind, "rule": rule}, docs, deadline)
         if kind == "other" and existing and existing["state"] == "ready":
             state = "ready"
         states.append(state)
         if existing:
             used.add(existing["id"])
-            cur.execute("UPDATE checklist_items SET state=%s, document_id=%s WHERE id=%s",
-                        (state, doc_id, existing["id"]))
+            # 수집 때마다 required_docs가 덮어써지므로 표시용 label/optional/evidence도 같이 맞춘다
+            cur.execute("""UPDATE checklist_items SET state=%s, document_id=%s, label=%s, optional=%s, evidence=%s
+                           WHERE id=%s""",
+                        (state, doc_id, label, item.get("optional", False), item.get("evidence"), existing["id"]))
         else:
             cur.execute("""INSERT INTO checklist_items(application_id,doc_type,label,`rule`,origin,optional,evidence,document_id,state)
                            VALUES (%s,%s,%s,%s,'auto',%s,%s,%s,%s)""",
-                        (application_id, kind, item.get("label") or DOC_TYPES[kind],
-                         json.dumps(rule, ensure_ascii=False), item.get("optional", False), item.get("evidence"),
-                         doc_id, state))
+                        (application_id, kind, label, json.dumps(rule, ensure_ascii=False),
+                         item.get("optional", False), item.get("evidence"), doc_id, state))
     for row in old:
         if row["id"] not in used:
             cur.execute("DELETE FROM checklist_items WHERE id=%s", (row["id"],))
-    synchronize_notifications(cur, app, states, today, [row["state"] for row in old])
+    for row in user_rows:
+        if row["state"] == "excluded":
+            continue
+        state, doc_id = judge_item({"doc_type": row["doc_type"], "rule": decode_json(row["rule"], {}) or {}},
+                                   docs, deadline)
+        if row["doc_type"] == "other" and row["state"] == "ready":
+            state = "ready"
+        states.append(state)
+        cur.execute("UPDATE checklist_items SET state=%s, document_id=%s WHERE id=%s", (state, doc_id, row["id"]))
+    synchronize_notifications(cur, app, states, today, [row["state"] for row in old_all])
 
 def rebuild_active(cur, user_id):
     cur.execute("SELECT id FROM applications WHERE user_id=%s AND status='active' ORDER BY id",
@@ -285,3 +305,68 @@ def build_checklist(application_id: int) -> None:
             raise ValueError("지원 건이 존재하지 않습니다.")
         lock_user(cur, row["user_id"])
         reconcile(cur, application_id)
+
+
+# ---------------------------------------------------------------- 진행률·항목 추가·제외 (SPEC P0-B1)
+
+def progress(items: list[dict]) -> tuple[int, int]:
+    """(준비된 수, 분모). 분모에서 제외(excluded)와 해당자만(optional) 항목은 뺀다. 분자도 같은 항목만 센다."""
+    counted = [i for i in items if i["state"] != "excluded" and not i.get("optional")]
+    return sum(i["state"] == "ready" for i in counted), len(counted)
+
+# 빠른 추가 버튼에 들어가는 서류 (ROLE_B.md 10절)
+QUICK_ADD = {
+    "graduation_expected": "졸업(예정)증명서", "graduation": "졸업증명서", "transcript": "성적증명서",
+    "english_score": "어학 성적표", "english_speaking": "어학 말하기 성적표",
+    "certificate": "자격증 사본", "other": "경력증명서·기타 서류",
+}
+
+def build_user_item(doc_type: str, label: str = "", months=None) -> tuple[str, str, dict]:
+    """사용자 추가 입력 → (doc_type, label, rule). 잘못된 값은 ValueError (DB 없는 순수 함수).
+
+    자격증은 label을 자격증 이름으로 보고 rule.any_of_names=[이름], 기타는 rule.text=label,
+    증명서류는 months가 있으면 issued_within_months. 어학은 조건 없이 '해당 시험 성적이 유효하면 준비됨'."""
+    if doc_type not in QUICK_ADD:
+        raise ValueError("추가할 수 없는 서류 종류입니다.")
+    label = " ".join((label or "").split())
+    if len(label) > 200:
+        raise ValueError("이름은 200자 이하로 입력하세요.")
+    if doc_type in ("certificate", "other") and not label:
+        raise ValueError("자격증 이름 또는 서류 이름을 입력하세요.")
+    rule: dict = {}
+    if doc_type == "certificate":
+        rule = {"any_of_names": [label]}
+    elif doc_type == "other":
+        rule = {"text": label}
+    elif doc_type in CERT_TYPES and str(months or "").strip():
+        try:
+            n = int(str(months).strip())
+        except ValueError:
+            raise ValueError("발급 기준은 1~120개월의 정수입니다.") from None
+        if not 1 <= n <= 120:
+            raise ValueError("발급 기준은 1~120개월의 정수입니다.")
+        rule = {"issued_within_months": n}
+    return doc_type, label or QUICK_ADD[doc_type], rule
+
+def add_user_item(cur, application_id, doc_type, label="", months=None):
+    """사용자 항목 추가(origin='user') 후 재계산. 호출자가 사용자 행 잠금을 잡고 있어야 한다."""
+    kind, label, rule = build_user_item(doc_type, label, months)
+    cur.execute("SELECT id FROM checklist_items WHERE application_id=%s AND doc_type=%s AND label=%s",
+                (application_id, kind, label))
+    if cur.fetchone():
+        raise ValueError("이미 같은 항목이 있습니다.")
+    cur.execute("""INSERT INTO checklist_items(application_id,doc_type,label,`rule`,origin,optional,evidence,state)
+                   VALUES (%s,%s,%s,%s,'user',0,NULL,'missing')""",
+                (application_id, kind, label, json.dumps(rule, ensure_ascii=False)))
+    reconcile(cur, application_id)
+
+def set_excluded(cur, application_id, item_id, excluded: bool):
+    """항목 제외/다시 포함. 행은 지우지 않고 state만 바꾼다(재계산해도 제외 유지). 호출자가 사용자 행 잠금을 잡는다."""
+    cur.execute("SELECT id FROM checklist_items WHERE id=%s AND application_id=%s", (item_id, application_id))
+    if not cur.fetchone():
+        raise ValueError("체크리스트 항목을 찾을 수 없습니다.")
+    if excluded:
+        cur.execute("UPDATE checklist_items SET state='excluded', document_id=NULL WHERE id=%s", (item_id,))
+    else:
+        cur.execute("UPDATE checklist_items SET state='missing' WHERE id=%s", (item_id,))   # 곧 재계산
+    reconcile(cur, application_id)
