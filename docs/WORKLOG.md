@@ -202,3 +202,12 @@
 - 과금 주의: **SQS Interface Endpoint는 시간당 과금**(서브넷 2개 = ENI 2개). 안 쓸 때 `infra/down-endpoints.sh`(나중에 `down.sh`에 포함).
 - 가정/한계: S3 Gateway Endpoint는 Service 쪽에 `rt-svc-private`만 연결했다(SPEC 표 기준). 수집기가 public 서브넷에 있으면 S3에는 IGW 경로로 가고 postings 버킷에는 정책이 없어 동작은 한다.
 - [ ] 캡처: 콘솔 S3 → 원본 버킷 권한 탭의 버킷 정책(두 Deny), 퍼블릭 액세스 차단 "켬"; VPC → 엔드포인트 목록(S3 Gateway 2·SQS Interface 1); SQS → `specbox-jobs`의 DLQ 설정(최대 수신 3); **원본 버킷을 콘솔에서 열려고 할 때 나오는 접근 거부**(정책이 걸린 지금 찍을 것)
+
+## 2026-12-20 [P0-I3] RDS MySQL 생성 (랩 계정)
+- `infra/up-rds.sh`: DB 서브넷 그룹(Data a·b), RDS `specbox-db`(MySQL 8.0, `db.t3.micro`, 20GB gp3, 단일 AZ, 퍼블릭 접근 불가, `sg-rds`), 마스터 비밀번호는 무작위 32자를 만들어 SSM SecureString `/specbox/db_password`에만 저장(출력·로그·명령행 인자에 노출 없음: 권한 600 임시 파일로 전달 후 삭제), 접속 주소는 비밀이 아니라 SSM `/specbox/db_host`(String)에 기록. 중지 상태면 시작하고, 이미 있으면 건너뛴다. 비밀번호만 없는 경우에는 자동으로 바꾸지 않고 멈춘다.
+- **랩에서 SSM Parameter Store(SecureString)가 됐다.** 따라서 비밀값을 `.env` 없이 SSM에서 읽는 CLAUDE.md 3절 방침이 그대로 가능하다.
+- 확인 방법: 첫 실행에 오류 없이 available까지 갔고 점검 8개 통과(엔진·클래스·단일 AZ·비공개·`sg-rds`·Data VPC·SSM 2개). 두 번째 실행은 새로 만든 것 0개(멱등) → `docs/evidence/logs/P0-I3_second_run.txt`.
+- **아직 안 된 것**: SPEC 완료 기준 "Web에서 접속, 테이블 7개". RDS가 비공개(Data VPC, Peering은 `sg-web`·`sg-worker`만 허용)라서 이 컴퓨터에서는 접속되지 않는다(설계 의도). 스키마는 Web/Worker 인스턴스(P0-I5·I6) 부팅 때 `python -m scripts.apply_schema`로 적용한다. 이 스크립트는 테이블이 있으면 건너뛰어 다시 실행해도 안전하다(`db/schema.sql`은 수정하지 않음).
+- 선택·가정: 백업 보존 0일(랩 비용·단순함, 보고서에 한계로 명시), 저장 암호화는 안 켬(SPEC에 없음, P1-I13 KMS 시도 때 같이 판단), 엔진 마이너 버전은 AWS 기본값.
+- 과금 주의: **RDS는 시간당 과금.** 안 쓸 때 `bash infra/down-rds.sh`(중지, 삭제 아님). 중지해도 7일 뒤 자동 재시작된다.
+- [ ] 캡처: 콘솔 RDS → `specbox-db` 요약(엔진·클래스·단일 AZ·퍼블릭 액세스 "아니요"), 연결 및 보안 탭(보안 그룹 `specbox-sg-rds`, 서브넷 그룹), Systems Manager → 파라미터 스토어의 `/specbox/db_password`가 SecureString으로 보이는 화면(값은 열지 말 것)

@@ -1,0 +1,20 @@
+== RDS 생성 (리전 us-east-1)
+[1/4] DB 서브넷 그룹 (Data a·b)
+  = specbox-db-subnets 이미 있음
+[2/4] DB 비밀번호 (SSM SecureString /specbox/db_password)
+  = 이미 있음 (값은 읽지도 출력하지도 않음)
+[3/4] RDS 인스턴스
+  = specbox-db 이미 있음 (상태 available)
+[4/4] 접속 주소를 SSM에 기록 (/specbox/db_host, 비밀 아님)
+  + 저장됨
+
+== 설계 점검
+  ✅ RDS specbox-db available
+  ✅ mysql 8.0 / db.t3.micro
+  ✅ 단일 AZ (랩 제약)
+  ✅ 퍼블릭 접근 불가
+  ✅ 보안 그룹 = sg-rds
+  ✅ Data VPC에 있음
+  ✅ SSM /specbox/db_password = SecureString
+  ✅ SSM /specbox/db_host 있음
+✅ 모두 통과
