@@ -193,3 +193,12 @@
 - 확인 방법: 두 번째 실행에서 새로 만든 것 0개, "이미 있음" 44줄(멱등), 같은 점검 통과 → `docs/evidence/logs/P0-I1_second_run.txt`. 리소스 ID는 `infra/state.env`(git 제외, 24줄).
 - 과금: 이번 단계 리소스는 시간당 과금 없음(NAT 미생성). 
 - [ ] 캡처: 콘솔 VPC → 피어링 연결 2개(활성), 서브넷 목록, `specbox-sg-rds` 인바운드 규칙(소스가 sg-web·sg-worker인 화면), `specbox-rt-proc` 라우트(10.30.0.0/16만)
+
+## 2026-12-20 [P0-I2] 저장소·큐 생성 (랩 계정)
+- `infra/up-storage.sh`: S3 버킷 3(`specbox-originals/postings/logs-<무작위 8자>`, 퍼블릭 차단 4종, SSE-S3), S3 Gateway Endpoint 2(Service는 `rt-svc-private`, Processing은 `rt-proc`에 연결), 원본 버킷 정책(SPEC 5-4: `GetObject`는 Processing vpce 외 거부, `PutObject`는 Service vpce 외 거부), SQS `specbox-jobs`(가시성 300초, DLQ 최대 수신 3, SSE-SQS)와 `specbox-jobs-dlq`(보관 14일), SQS Interface Endpoint(Processing 서브넷 a·b, `sg-endpoint`, Private DNS). 정책 템플릿은 `infra/policies/originals-bucket.json.tmpl`(`tests/test_infra_policies.py`가 검사).
+- 버킷 접미사는 계정 번호 대신 무작위 값을 `infra/state.env`에 저장해 재사용(계정 번호가 로그·문서에 안 나옴). 정책은 두 엔드포인트가 모두 만들어진 **뒤에만** 적용(정책이 먼저 걸려 잠기는 순서 문제 방지).
+- 확인 방법: 첫 실행 후 점검 9개 통과. 그중 **VPC 밖(내 컴퓨터)에서 원본 버킷에 PUT → AccessDenied**(정책이 실제로 동작하는 증거), 공고 버킷 쓰기·삭제는 정상. 두 번째 실행은 새로 만든 것 0개(멱등) → `docs/evidence/logs/P0-I2_second_run.txt`.
+- **아직 확인 못 한 것**: "Processing EC2에서 NAT 없이 `aws sqs receive-message` 성공"(SQS Interface Endpoint가 실제로 쓰이는지)과 "Service 엔드포인트로 업로드 성공 / Web에서 원본 GET은 AccessDenied". EC2가 있어야 해서 P0-I5·I6·I8(`verify.sh`)에서 확인한다. 엔드포인트가 `available`인 것까지만 확인됨.
+- 과금 주의: **SQS Interface Endpoint는 시간당 과금**(서브넷 2개 = ENI 2개). 안 쓸 때 `infra/down-endpoints.sh`(나중에 `down.sh`에 포함).
+- 가정/한계: S3 Gateway Endpoint는 Service 쪽에 `rt-svc-private`만 연결했다(SPEC 표 기준). 수집기가 public 서브넷에 있으면 S3에는 IGW 경로로 가고 postings 버킷에는 정책이 없어 동작은 한다.
+- [ ] 캡처: 콘솔 S3 → 원본 버킷 권한 탭의 버킷 정책(두 Deny), 퍼블릭 액세스 차단 "켬"; VPC → 엔드포인트 목록(S3 Gateway 2·SQS Interface 1); SQS → `specbox-jobs`의 DLQ 설정(최대 수신 3); **원본 버킷을 콘솔에서 열려고 할 때 나오는 접근 거부**(정책이 걸린 지금 찍을 것)
