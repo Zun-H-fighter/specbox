@@ -175,3 +175,9 @@
 - 한계: SNS 발송 경로(`NOTIFY_MODE=sns`)는 B 코드가 `B_SNS_TOPIC_ARN`·`B_ALLOW_DEMO_SNS=1`·리전 기본값 `ap-northeast-2`를 요구한다. 랩(us-east-1)·우리 설정 이름으로 맞추는 건 P1-I11에서. 09:00 KST 이전에는 발송하지 않는 제한(`dispatch_due`)은 유지(시연은 `force`).
 - 사람이 할 일(캡처): **내일 12/21 09:00 KST 이후**에 데모 알림 2건(재응시·재발급)이 보내진다. 그 전에 `pytest`를 돌려도 이제는 소진되지 않는다. 캡처 절차: `python -c "from common.jobs_queue import send_job; send_job('send_notifications', {})"` → `python -m worker.main --once`로 콘솔 메일 본문 출력 화면. 이후 `/role-b/notifications`에서 "발송 완료"로 바뀐 화면.
 - [ ] 캡처: 콘솔 메일 본문 출력, 알림 목록의 "발송 완료" 전환
+
+## 2026-12-20 [인프라 가드] AWS 계정 안전장치 (P0-I1 준비)
+- 규칙(CLAUDE.md 4절 추가): AWS 명령은 `AWS_PROFILE=specbox`로만 실행한다. `default` 프로필은 사용자의 개인 계정이라 절대 쓰지 않는다. 모든 `infra/` 스크립트는 시작 시 `voclabs` 역할인지 확인하고 아니면 종료한다.
+- `infra/common.sh`: 모든 `infra/*.sh`가 맨 위에서 `source`한다. ① `AWS_PROFILE`이 있는데 `specbox`가 아니면 AWS를 호출하기 전에 종료, 아니면 `specbox`로 고정 ② 환경변수 자격증명(`AWS_ACCESS_KEY_ID` 등)은 프로필보다 우선하므로 지운다(개인 계정 키가 환경에 남아 있어도 안 쓰이게) ③ 리전 `us-east-1` 고정 ④ `aws sts get-caller-identity`의 ARN이 `assumed-role/voclabs`가 아니면 종료(`❌ 랩 계정 아님`), 자격증명 확인 자체가 실패해도 종료. `infra/whoami.sh`: 가드만 통과시켜 보는 읽기 전용 확인(계정 번호·세션 이름은 출력하지 않음). `infra/state.env`를 `.gitignore`에 추가.
+- 확인 방법: `tests/test_infra_guard.py` 6개(가짜 `aws`로 AWS 호출 없이): 랩 계정 통과·프로필 specbox·환경변수 키 제거, 개인 ARN 거부, `default`/다른 프로필은 aws를 한 번도 부르기 전에 거부, 자격증명 실패 시 종료, whoami의 마스킹, **`infra/`의 모든 스크립트가 첫 명령으로 가드를 source하는지 검사**(새 스크립트가 빠뜨리면 테스트 실패). 실제 랩 프로필로 `AWS_PROFILE=specbox bash infra/whoami.sh` → `✅ 랩 계정 확인됨`.
+- 앞으로 내가 AWS 명령을 직접 실행할 때도 항상 `AWS_PROFILE=specbox`를 붙인다.

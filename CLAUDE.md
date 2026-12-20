@@ -52,6 +52,7 @@ pytest -q
 ## 4. AWS Academy Learner Lab 제약 (어기면 안 돌아감)
 
 - 리전 `us-east-1`만. AZ는 `us-east-1a`, `us-east-1b`.
+- **AWS 명령은 `AWS_PROFILE=specbox`로만 실행한다. `default` 프로필은 사용자의 개인 계정이라 절대 쓰지 않는다.** 모든 `infra/` 스크립트는 시작 시 `voclabs` 역할인지 확인하고 아니면 종료한다 — 맨 위에서 `source "$(dirname "${BASH_SOURCE[0]}")/common.sh"` 한 줄로 걸고(새 스크립트도 예외 없음), `tests/test_infra_guard.py`가 이를 검사한다.
 - IAM 역할·정책·사용자를 **새로 만들 수 없다.** EC2에는 `LabInstanceProfile`(역할 `LabRole`)만 붙인다. 코드에서 IAM 생성 API를 부르지 않는다.
 - 리전당 EC2 최대 9대. RDS Multi-AZ 불가. 세션이 끝나면 자격증명이 바뀐다(4시간마다 갱신).
 - 랩 예산이 한정돼 있다. NAT GW, ALB, RDS, Interface Endpoint는 시간당 과금이라 **안 쓸 때는 지우거나 멈추는 스크립트**(`infra/down.sh`)를 같이 만든다.
