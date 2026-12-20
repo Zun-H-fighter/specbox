@@ -74,3 +74,11 @@
 - `Unknown column 'org_name' in 'field list'` → 원인: 4주 전 만든 Docker 볼륨에 고용24 시절 옛 `postings` 스키마가 남아 있었음(`schema.sql`은 DB가 처음 만들어질 때만 적용). 7개 테이블 모두 0행임을 확인하고 `docker compose down -v` 후 `up -d db`. 교훈: 스키마를 바꾸면 반드시 `down -v`(CLAUDE.md 2절).
 - `mysql` CLI 출력의 한글이 `???`로 보임 → 저장 문제가 아니라 클라이언트 문자셋. `--default-character-set=utf8mb4`로 조회하면 정상.
 - Docker가 WSL에서 안 보임 → Docker Desktop 실행 + WSL integration 켜기(사람 작업).
+
+## 2026-12-20 [P0-A5] 추천 점수 `recommend_batch` (규칙 기반)
+- `worker/jobs/recommend.py`: `score_posting`(순수 함수) = NCS 일치 0.4 + 키워드(skills ∩ 공고 keywords, 2개 이상이면 만점) 0.3 + 지역 0.15 + 학력 0.15, 희망 분야 단서가 제목·키워드에 하나도 없으면 −0.2, 0~1로 자름. `handle`은 마감 안 지난 공고 × 대상 사용자 전부를 `recommendations`에 upsert(재실행해도 행 수 동일)하고 `[recommend] users=… postings=… elapsed=…s`를 남긴다(Worker ASG 스케줄 근거 자료).
+- 왜 감점이 필요한가: NCS 코드만 보면 시설미화원 공고(sn=307319)가 통신기사 분야 때문에 정보통신(R600020)으로 잡힌다. 데모 사용자(정보통신·대전·대졸, skills 정보처리기사/Python/AWS) 기준 IT 공고 1.0 vs 시설미화원 0.35.
+- `recommendations.matched_keywords`(JSON)에는 키워드 배열이 아니라 근거 객체 `{"keywords":[],"ncs":[],"regions":[],"edu_ok":bool,"penalized":bool}`를 저장한다. 화면(C3)은 `keywords`로 칩을, 나머지로 "왜 추천했는지"를 보여 준다.
+- 가정: ① 학력 코드표를 몰라 순서를 가정하지 않고 "공고에 R7010(학력무관)이 있거나 사용자 학력 코드가 포함"이면 충족, 공고 학력 코드가 비어 있으면 미충족. ② 감점 단서 사전(`NCS_TITLE_HINTS`)은 정보통신(R600020)만 정의했고, 단서가 없는 분야는 감점하지 않는다. 단서에서 "통신"은 뺐다(시설미화원 공고 제목에 '통신기사'가 있어 오탐을 못 거름). ③ 감점 판정에서 NCS 분류명(`ncs_names`)은 제외한다(분류명 '정보통신'이 단서로 오인되지 않게). ④ 키워드 일치는 대소문자 무시 완전 일치(`SQL`이 `SQLD`에 안 걸리게).
+- 확인 방법: `pytest -q` 26 passed (IT 공고 만점·근거, 시설미화원 < IT, 감점 단서, 영문 단어 경계, 학력, DB upsert 2회 후 1행).
+- [ ] 캡처: C3 추천 목록에서 시설미화원 공고가 아래로 내려간 화면 (C3 완료 후; 시드에 sample 시설미화원 공고 포함)
