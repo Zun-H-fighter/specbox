@@ -12,11 +12,14 @@
 <a class="skip" href="#main">본문 바로가기</a>
 <div class="shell">
   <aside class="sidebar">
-    <a class="brand" href="/role-b" aria-label="스펙박스 홈">
+    <a class="brand" href="/" aria-label="스펙박스 홈">
       <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
       <span>spec<span class="brand-accent">box.</span></span>
     </a>
     <nav class="nav" aria-label="주 메뉴">
+      <a href="/" class="nav-link {% if path=='/' %}active{% endif %}" {% if path=='/' %}aria-current="page"{% endif %}>
+        <span class="nav-icon nav-grid" aria-hidden="true"></span><span>추천 공고</span>
+      </a>
       <a href="/role-b" class="nav-link {% if path=='/role-b' or path.startswith('/role-b/postings/') %}active{% endif %}" {% if path=='/role-b' or path.startswith('/role-b/postings/') %}aria-current="page"{% endif %}>
         <span class="nav-icon nav-grid" aria-hidden="true"></span><span>지원 관리</span>
       </a>

@@ -45,6 +45,13 @@ def test_희망분야_단서_없으면_감점_있으면_감점없음():
     assert not why["penalized"]
 
 
+def test_기관명_개발원은_단서가_아님():
+    _, why = score_posting(USER, {**IT, "title": "우체국금융개발원 2027년 1차 공개채용 공고", "keywords": ["정보통신"]})
+    assert why["penalized"]
+    _, why = score_posting(USER, {**IT, "title": "백엔드 개발자 채용", "keywords": []})
+    assert not why["penalized"]
+
+
 def test_영문_단서는_단어경계():
     # 'it'이 'monitoring'에 걸리면 안 된다
     _, why = score_posting({"desired_fields": {"ncs": ["R600020"]}, "skills": []},

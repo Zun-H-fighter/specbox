@@ -206,3 +206,16 @@ textarea:focus{border-color:#5baea1;box-shadow:0 0 0 3px #dff4ef}
 .user-card{padding:22px;display:grid;gap:14px;align-content:start}
 .user-card h2{margin:0;font-size:18px}.user-card p{margin:4px 0 0}
 .notice{margin-bottom:16px}.notice.ok{border-color:#9fd6c6;background:#f0faf6}.notice.err{border-color:#e8b9b2;background:#fff4f2;color:#9e342a}
+/* C3: 추천 목록 */
+.rec-list{padding:0 25px 10px}
+.rec-row{display:grid;grid-template-columns:78px minmax(0,1fr) auto;gap:18px;align-items:center;padding:18px 4px;border-top:1px solid var(--line)}
+.rec-score{text-align:center}.rec-score strong{font-size:30px;font-weight:800;letter-spacing:-1.2px;font-variant-numeric:tabular-nums}.rec-score small{color:var(--muted);margin-left:2px}
+.score-bar{height:5px;border-radius:4px;background:#e6eeeb;margin-top:6px;overflow:hidden}.score-bar i{display:block;height:100%;background:var(--primary)}
+.rec-main h3{margin:4px 0 9px;font-size:16px;line-height:1.4}.rec-main h3 a{color:inherit;text-decoration:none}.rec-main h3 a:hover{text-decoration:underline}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-block;padding:3px 9px;border-radius:30px;font-size:12px;font-weight:650;background:#edf7f3;color:#1d5c4e;border:1px solid #cfe7df}
+.chip.reason{background:#f3f6f5;color:#4a5f59;border-color:#e0e8e5}
+.chip.warn{background:#fff6ea;color:#9a5b12;border-color:#f3dcb8}
+.rec-side{display:grid;gap:7px;justify-items:end}
+.dday{font-weight:800;font-size:15px}.dday.soon{color:#b74438}.dday.none{color:var(--muted)}
+@media (max-width:720px){.rec-row{grid-template-columns:62px minmax(0,1fr)}.rec-side{grid-column:1/-1;grid-auto-flow:column;justify-content:start;align-items:center;justify-items:start}}

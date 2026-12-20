@@ -9,17 +9,37 @@ from app import settings
 from app.auth import LOGIN_PATH, check_same_origin, current_user_id
 from app.codes import NCS, REGIONS
 from app.profile import USER_EDU, parse_profile
+from app.recs import build_cards
 from app.role_b import page
+from app.role_b_config import today_kst
 from app.role_b_db import transaction
 from common.jobs_queue import send_job
 
 router = APIRouter()
 log = logging.getLogger(__name__)
-HOME = "/role-b"      # TODO P0-C3: 추천 목록 `/`로 바꾼다
+HOME = "/"
 
 
 def _redirect(path: str) -> RedirectResponse:
     return RedirectResponse(path, status_code=303)
+
+
+@router.get("/")
+def home(request: Request, user_id: int = Depends(current_user_id)):
+    """추천 공고 목록: 점수 높은 순(같으면 마감 빠른 순). 마감 지난 공고는 뺀다."""
+    today = today_kst()
+    with transaction() as cur:
+        cur.execute("""SELECT p.id, p.org_name, p.title, p.deadline, p.source, r.score, r.matched_keywords,
+                              a.id AS application_id
+                       FROM recommendations r JOIN postings p ON p.id = r.posting_id
+                       LEFT JOIN applications a ON a.posting_id = p.id AND a.user_id = r.user_id
+                       WHERE r.user_id = %s AND (p.deadline IS NULL OR p.deadline >= %s)
+                       ORDER BY r.score DESC, p.deadline IS NULL, p.deadline, p.id DESC LIMIT 50""",
+                    (user_id, today))
+        cards = build_cards(cur.fetchall(), today)
+        cur.execute("SELECT COUNT(*) AS n FROM postings WHERE deadline IS NULL OR deadline >= %s", (today,))
+        open_postings = cur.fetchone()["n"]
+    return page(request, "recs.html", cards=cards, open_postings=open_postings)
 
 
 @router.get("/users")
