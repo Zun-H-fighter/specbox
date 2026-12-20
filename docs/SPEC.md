@@ -36,7 +36,7 @@
 | `worker/` | ✅ P0-A3 ingest, P0-A5 추천 점수, `--once` 로컬 실행 |
 | 웹 `app/` | ✅ P0-C1~C5·C7: 사용자 선택(쿠키)·프로필·추천 목록 `/`·공고 상세 `/postings/{id}`·체크리스트 `/applications/{id}`·서류 금고 `/vault`·알림 `/role-b/notifications`, `/health`는 DB 확인(503) / ⏸ P0-C6(화면 품질: 모바일 폭·빈 상태 다듬기)는 AWS 이후로 미룸 |
 | 서류 금고·체크리스트·알림 (B 영역) | ✅ `feat/vault`(rinda1234) 병합 후 새 스키마에 맞춤 + `excluded`·사용자 추가·진행률 보완 = **B 대행 부분 있음**(WORKLOG "B 통합"·"C5"). Worker가 `send_notifications`·`process_document`·`fail_test`를 처리 |
-| AWS 인프라 | ✅ P0-I1~I8 랩 계정에 생성·검증(네트워크·S3·SQS·RDS·Web ALB+ASG·Worker·수집기·침해 가정 테스트 7/7·e2e). ⚠ P0-I9 `down.sh`/`up.sh`는 작성·dry-run만 했고 **실제 내림→복원은 아직 안 돌려 봄**. 수집기의 실제 수집은 API 키(SSM) 입력 전이라 미확인. P1(I10 스케일링·I11 SNS·I12 알람·I13 KMS)은 미착수. 설계와 설정값은 이 문서 5절 |
+| AWS 인프라 | ✅ P0-I1~I8 랩 계정에 생성·검증(네트워크·S3·SQS·RDS·Web ALB+ASG·Worker·수집기·침해 가정 테스트 7/7·e2e). P0-I9 `down.sh`→`up.sh` 실제 사이클 검증 완료(2026-12-21: 내림 7분, 복원 후 e2e·침해 가정 7/7·Worker 시험 재통과). 수집기의 실제 수집은 API 키(SSM) 입력 전이라 미확인. P1(I10 스케일링·I11 SNS·I12 알람·I13 KMS)은 미착수. 설계와 설정값은 이 문서 5절 |
 
 확인된 API 사실 (`samples/alio_*.json`이 증거):
 - 기본 주소 `https://apis.data.go.kr/1051000/recruitment`, 목록 `/list`, 상세 `/detail?sn=`, JSON.

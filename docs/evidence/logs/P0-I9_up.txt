@@ -1,0 +1,194 @@
+== 복원 시작 05:39:50 
+
+######## 1/7 네트워크
+== 네트워크 생성 (리전 us-east-1, 프로필 specbox)
+[1/7] VPC
+  = VPC specbox-svc-vpc (vpc-07b0050fe70991ff4) 이미 있음
+  = VPC specbox-proc-vpc (vpc-0f3f84d6b16f09d9e) 이미 있음
+  = VPC specbox-data-vpc (vpc-0e4c870546413d172) 이미 있음
+[2/7] 서브넷
+  = 서브넷 specbox-svc-public-a (subnet-0fcfc9567a146fe05) 이미 있음
+  = 서브넷 specbox-svc-public-b (subnet-044a225807ba08d2b) 이미 있음
+  = 서브넷 specbox-svc-private-a (subnet-08ba3fa009d818f6d) 이미 있음
+  = 서브넷 specbox-svc-private-b (subnet-0c398e621f004e9dd) 이미 있음
+  = 서브넷 specbox-proc-private-a (subnet-0ac6b6f56f8a9ae17) 이미 있음
+  = 서브넷 specbox-proc-private-b (subnet-088f6d3fe6ea3628f) 이미 있음
+  = 서브넷 specbox-data-db-a (subnet-0aa8946247b81ed27) 이미 있음
+  = 서브넷 specbox-data-db-b (subnet-0d97922b2a24c321f) 이미 있음
+[3/7] 인터넷 게이트웨이 (Service VPC만)
+  = IGW specbox-igw (igw-0488a4440b1966429) 이미 있음
+[4/7] 라우트 테이블과 서브넷 연결
+  = 라우트 테이블 specbox-rt-svc-public (rtb-0a3f3cce82727644a) 이미 있음
+  = 라우트 테이블 specbox-rt-svc-private (rtb-0b0ed6af5a0ac30f7) 이미 있음
+  = 라우트 테이블 specbox-rt-proc (rtb-0819637f0d8d614a9) 이미 있음
+  = 라우트 테이블 specbox-rt-data (rtb-037d0f46a6226b7ee) 이미 있음
+  = 연결 rt-svc-public → svc-public-a 이미 있음
+  = 연결 rt-svc-public → svc-public-b 이미 있음
+  = 연결 rt-svc-private → svc-private-a 이미 있음
+  = 연결 rt-svc-private → svc-private-b 이미 있음
+  = 연결 rt-proc → proc-private-a 이미 있음
+  = 연결 rt-proc → proc-private-b 이미 있음
+  = 연결 rt-data → data-db-a 이미 있음
+  = 연결 rt-data → data-db-b 이미 있음
+[5/7] VPC Peering 2개 (Service–Data, Processing–Data. 전이되지 않으므로 Service↔Processing 경로는 없다)
+  = Peering specbox-pcx-svc-data (pcx-09784775ad8a23f91) 이미 있음
+  = Peering specbox-pcx-proc-data (pcx-0e5b122d872e71c5f) 이미 있음
+[6/7] 경로 (rt-proc·rt-data에는 0.0.0.0/0을 넣지 않는다. rt-svc-private의 NAT 경로는 up-nat.sh)
+  = 경로 rt-svc-public → IGW (0.0.0.0/0) 이미 있음
+  = 경로 rt-svc-private → pcx-svc-data (10.30.0.0/16) 이미 있음
+  = 경로 rt-proc → pcx-proc-data (10.30.0.0/16) 이미 있음
+  = 경로 rt-data → pcx-svc-data (10.10.0.0/16) 이미 있음
+  = 경로 rt-data → pcx-proc-data (10.20.0.0/16) 이미 있음
+[7/7] 보안 그룹 6개
+  = 보안 그룹 specbox-sg-alb (sg-02ee3c4c89fe52f91) 이미 있음
+  = 보안 그룹 specbox-sg-web (sg-03793c37e354fc221) 이미 있음
+  = 보안 그룹 specbox-sg-collector (sg-0ea685c3f56ab5907) 이미 있음
+  = 보안 그룹 specbox-sg-worker (sg-043eaeaba411ca810) 이미 있음
+  = 보안 그룹 specbox-sg-endpoint (sg-00ffa628038de66e8) 이미 있음
+  = 보안 그룹 specbox-sg-rds (sg-0a90d5ecfbbfa8f23) 이미 있음
+    = 규칙 sg-alb 80 ← 0.0.0.0/0 이미 있음
+    = 규칙 sg-web 8000 ← sg-alb 이미 있음
+    = 규칙 sg-endpoint 443 ← 10.20/16 이미 있음
+    = 규칙 sg-rds 3306 ← sg-web (Peering 경유) 이미 있음
+    = 규칙 sg-rds 3306 ← sg-worker (Peering 경유) 이미 있음
+
+== 설계 점검
+  ✅ VPC specbox-svc-vpc 10.10.0.0/16
+  ✅ VPC specbox-proc-vpc 10.20.0.0/16
+  ✅ VPC specbox-data-vpc 10.30.0.0/16
+  ✅ 서브넷 8개
+  ✅ Peering specbox-pcx-svc-data active
+  ✅ Peering specbox-pcx-proc-data active
+  ✅ specbox-rt-proc 에 0.0.0.0/0 없음 (인터넷 경로 없음)
+  ✅ specbox-rt-data 에 0.0.0.0/0 없음 (인터넷 경로 없음)
+  ✅ specbox-rt-svc-public 에 Processing(10.20/16) 경로 없음
+  ✅ specbox-rt-svc-private 에 Processing(10.20/16) 경로 없음
+  ✅ specbox-rt-proc 에 Service(10.10/16) 경로 없음
+  ✅ sg-rds 3306 허용: sg-web, sg-worker
+  ✅ sg-rds에 sg-collector 없음
+  ✅ specbox-sg-collector 인바운드 규칙 없음
+  ✅ specbox-sg-worker 인바운드 규칙 없음
+✅ 모두 통과
+
+######## 2/7 저장소·큐
+== 저장소·큐 생성 (리전 us-east-1)
+[1/5] S3 버킷 3개 (퍼블릭 차단, SSE-S3)
+  = 버킷 specbox-originals-7101c010 이미 있음
+  = 버킷 specbox-postings-7101c010 이미 있음
+  = 버킷 specbox-logs-7101c010 이미 있음
+[2/5] S3 Gateway Endpoint 2개
+  = S3 Gateway Endpoint specbox-vpce-s3-svc (vpce-063d3c7f88c681d4e) 이미 있음
+  = S3 Gateway Endpoint specbox-vpce-s3-proc (vpce-078dbea4e0f9d2f0e) 이미 있음
+[3/5] 원본 버킷 정책 (읽기=Processing 엔드포인트만, 쓰기=Service 엔드포인트만)
+  = 정책을 같은 내용으로 맞춤 (콘솔·CLI에서도 원본을 열 수 없음: 의도된 동작)
+[4/5] SQS 큐 + DLQ
+  = 큐 specbox-jobs-dlq 이미 있음
+  = 큐 specbox-jobs 이미 있음
+[5/5] SQS Interface Endpoint (Processing, 시간당 과금)
+  + SQS Interface Endpoint (vpce-0990dc44d951aff06) 생성, available 대기 중…
+
+== 설계 점검
+  ✅ 버킷 specbox-originals-… 퍼블릭 차단 4종 + SSE-S3
+  ✅ 버킷 specbox-postings-… 퍼블릭 차단 4종 + SSE-S3
+  ✅ 버킷 specbox-logs-… 퍼블릭 차단 4종 + SSE-S3
+  ✅ S3 Gateway Endpoint 2개 (service·processing)
+  ✅ 원본 버킷 정책: 읽기=Processing vpce, 쓰기=Service vpce 외 거부
+  ✅ VPC 밖에서 원본 버킷 PUT → AccessDenied (의도된 차단)
+  ✅ 공고 버킷 쓰기·삭제 정상
+  ✅ SQS specbox-jobs: 가시성 300초, DLQ 최대 수신 3
+  ✅ SQS Interface Endpoint (Processing) available
+✅ 모두 통과
+
+######## 3/7 RDS 시작
+== RDS 생성 (리전 us-east-1)
+[1/4] DB 서브넷 그룹 (Data a·b)
+  = specbox-db-subnets 이미 있음
+[2/4] DB 비밀번호 (SSM SecureString /specbox/db_password)
+  = 이미 있음 (값은 읽지도 출력하지도 않음)
+[3/4] RDS 인스턴스
+  = specbox-db 이미 있음 (상태 stopping)
+    중지 진행 중 — 끝날 때까지 대기(최대 15분)…
+    중지 상태라 시작함
+[4/4] 접속 주소를 SSM에 기록 (/specbox/db_host, 비밀 아님)
+  + 저장됨
+
+== 설계 점검
+  ✅ RDS specbox-db available
+  ✅ mysql 8.0 / db.t3.micro
+  ✅ 단일 AZ (랩 제약)
+  ✅ 퍼블릭 접근 불가
+  ✅ 보안 그룹 = sg-rds
+  ✅ Data VPC에 있음
+  ✅ SSM /specbox/db_password = SecureString
+  ✅ SSM /specbox/db_host 있음
+✅ 모두 통과
+
+######## 4/7 NAT
+  + Elastic IP 할당 (eipalloc-0c0e2283e3350bd03)
+  + NAT 생성 요청 (nat-01593ea0239342bf6), available 대기 중…
+  + rt-svc-private 0.0.0.0/0 → NAT
+✅ NAT 준비됨. 끝나면 infra/down-nat.sh 로 지우세요(시간당 과금).
+
+######## 5/7 코드 묶음
+묶음: 파일 114개, 132K
+최상위: .gitignore CLAUDE.md README.md app collector common db docker-compose.yml infra pytest.ini requirements-role-b.txt requirements.txt samples scripts tests worker 
+✅ s3://specbox-postings-7101c010/deploy/specbox.tar.gz 업로드
+
+######## 6/7 Web
+== Web 생성 (리전 us-east-1)
+[0/6] 선행 확인
+  = NAT 경로 있음
+  = deploy/specbox.tar.gz 있음
+  = SSM /specbox/db_host 있음
+  = SSM /specbox/db_password 있음
+[1/6] 대상 그룹 specbox-web-tg (HTTP 8000, 헬스체크 /health)
+  = 이미 있음
+[2/6] ALB specbox-alb (인터넷 연결, svc-public-a·b, sg-alb)
+  + 생성, active 대기 중…
+[3/6] 리스너 80 → specbox-web-tg
+  + 생성
+[4/6] 시작 템플릿 specbox-web-lt (AL2023, t3.micro, sg-web, LabInstanceProfile, IMDSv2 필수)
+  + 새 버전 2 을 기본으로 (user-data 변경)
+[5/6] Auto Scaling 그룹 specbox-web-asg (최소·희망 2, 최대 4, svc-private-a·b, ELB 헬스체크)
+  = 이미 있음 → 크기를 2/2/4로 맞춤
+[6/6] 대상 그룹 healthy 2개 대기 (부팅에 5~8분: dnf·pip 설치, 스키마 적용)
+  healthy 2개
+
+== 설계 점검
+  ✅ ALB 있음 (인터넷 연결, 80)
+  ✅ ASG 최소 2 / 희망 2 / 최대 4
+  ✅ 대상 그룹 healthy 2개
+  ✅ Web 인스턴스에 공인 IP 없음(private)
+  ✅ ALB 주소 /health → 200 (DB 연결 확인 포함)
+  ✅ ALB 주소 /users → 200
+✅ 모두 통과
+
+접속 주소: http://specbox-alb-1706348526.us-east-1.elb.amazonaws.com
+
+######## 7/7 Worker·수집기
+== Worker 생성 (리전 us-east-1)
+[0/5] 선행 확인
+  = Service NAT 경로 있음 (AMI 굽기용)
+  = deploy/specbox.tar.gz 있음
+[1/5] SSM Interface Endpoint (Processing) — Worker가 NAT 없이 DB 비밀번호를 SSM에서 읽기 위함 (시간당 과금)
+  + 생성 (vpce-0507fd0b35faff383), available 대기 중…
+[2/5] Worker AMI (패키지만 굽는다. 코드는 부팅 때 S3에서)
+  = 이미 있음 (ami-06be9042264b1b020)
+[3/5] 시작 템플릿 specbox-worker-lt (t3.micro, sg-worker, LabInstanceProfile, IMDSv2 필수, 공인 IP 없음)
+  + 새 버전 2 을 기본으로
+[4/5] Auto Scaling 그룹 specbox-worker-asg (최소 1, 최대 3, proc-private-a·b)
+  = 이미 있음 → 최소 1·최대 3으로 맞춤 (희망 수 0: 0이면 1로 되살리고, 1 이상이면 건드리지 않음 — 이후 스케일링 몫)
+[5/5] Worker 인스턴스 running 대기
+  running 1대 (앱 기동은 부팅 후 1~2분 더. 동작 확인: bash infra/test-worker-dlq.sh)
+
+== 설계 점검
+  ✅ SSM Interface Endpoint (Processing) available
+  ✅ Worker AMI 있음
+  ✅ Worker ASG 최소 1 / 희망 1 / 최대 3
+  ✅ Worker 인스턴스 running
+  ✅ Worker에 공인 IP 없음
+  ✅ Worker는 Processing 서브넷에만 있음
+  ❌ 최근 6분 큐 수신 활동 0 — 인스턴스는 떠 있어도 앱이 안 돌고 있을 수 있음(지표 지연이 있으니 3분 뒤 재확인)
+  ✅ Processing 라우트에 0.0.0.0/0 없음 (NAT 없음 유지)
+❌ 실패 항목이 있습니다
+exit=1

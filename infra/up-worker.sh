@@ -19,6 +19,14 @@ LT=specbox-worker-lt; ASG=specbox-worker-asg; AMI_TAG=specbox-worker-ami
 worker_ami() { aws ec2 describe-images --owners self --filters "Name=tag:Name,Values=$AMI_TAG" "Name=state,Values=available" --query 'sort_by(Images,&CreationDate)[-1].ImageId' --output text 2>/dev/null | sed 's/^None$//' || true; }
 ssm_vpce() { q aws ec2 describe-vpc-endpoints --filters "Name=tag:Name,Values=specbox-vpce-ssm-proc" "Name=vpc-endpoint-state,Values=pending,available" --query 'VpcEndpoints[0].VpcEndpointId'; }
 
+worker_activity() {  # 최근 6분 큐 수신/빈 수신 횟수. 롱폴링 Worker는 20초마다 수신을 시도하므로 살아 있으면 0보다 크다(지표는 1~3분 늦게 보임)
+  local s e v m act=0; s=$(date -u -d '-6 minutes' +%Y-%m-%dT%H:%M:00); e=$(date -u -d '+1 minutes' +%Y-%m-%dT%H:%M:00)
+  for m in NumberOfEmptyReceives NumberOfMessagesReceived; do
+    v=$(aws cloudwatch get-metric-statistics --namespace AWS/SQS --metric-name $m --dimensions Name=QueueName,Value=specbox-jobs --start-time "$s" --end-time "$e" --period 360 --statistics Sum --query 'sum(Datapoints[].Sum)' --output text 2>/dev/null || echo 0)
+    act=$(python3 -c "print(int(float('${v:-0}'.replace('None','0'))) + $act)")
+  done
+  echo "$act"
+}
 verify() {
   local bad=0; ok() { echo "  ✅ $1"; }; ng() { echo "  ❌ $1"; bad=1; }
   echo "== 설계 점검"
@@ -33,12 +41,8 @@ verify() {
     [[ "$rows" != *$'\t'[0-9]* ]] && ok "Worker에 공인 IP 없음" || ng "공인 IP가 있는 Worker: $rows"
     ! grep -q . <<<"$(grep -vE "$SUBNET_PROC_PRIVATE_A|$SUBNET_PROC_PRIVATE_B" <<<"$rows")" && ok "Worker는 Processing 서브넷에만 있음" || ng "Processing 밖에 있는 Worker"
   fi
-  # 앱이 실제로 큐를 읽고 있는지: 롱폴링 Worker는 20초마다 수신을 시도하므로 최근 6분 안에 수신/빈 수신 지표가 있어야 한다(인스턴스가 running이어도 앱이 안 떠 있을 수 있다)
-  local s e act; s=$(date -u -d '-6 minutes' +%Y-%m-%dT%H:%M:00); e=$(date -u -d '+1 minutes' +%Y-%m-%dT%H:%M:00); act=0
-  for m in NumberOfEmptyReceives NumberOfMessagesReceived; do
-    v=$(aws cloudwatch get-metric-statistics --namespace AWS/SQS --metric-name $m --dimensions Name=QueueName,Value=specbox-jobs --start-time "$s" --end-time "$e" --period 360 --statistics Sum --query 'sum(Datapoints[].Sum)' --output text 2>/dev/null || echo 0)
-    act=$(python3 -c "print(int(float('${v:-0}'.replace('None','0'))) + $act)")
-  done
+  # 앱이 실제로 큐를 읽고 있는지(인스턴스가 running이어도 앱이 안 떠 있을 수 있다)
+  local act; act=$(worker_activity)
   [[ "$act" -gt 0 ]] && ok "Worker가 큐를 폴링 중 (최근 6분 수신 활동 ${act}회)" || ng "최근 6분 큐 수신 활동 0 — 인스턴스는 떠 있어도 앱이 안 돌고 있을 수 있음(지표 지연이 있으니 3분 뒤 재확인)"
   local nat; nat=$(q aws ec2 describe-route-tables --route-table-ids "$RT_PROC" --query "length(RouteTables[0].Routes[?DestinationCidrBlock=='0.0.0.0/0'])")
   [[ "$nat" == "0" ]] && ok "Processing 라우트에 0.0.0.0/0 없음 (NAT 없음 유지)" || ng "Processing에 기본 경로가 생김"
@@ -150,5 +154,6 @@ fi
 echo "[5/5] Worker 인스턴스 running 대기"
 if (( DRY )); then echo "== DRY-RUN 끝"; exit 0; fi
 for i in $(seq 1 40); do n=$(aws ec2 describe-instances --filters "Name=tag:Name,Values=specbox-worker" "Name=instance-state-name,Values=running" --query 'length(Reservations[].Instances[])' --output text); [[ "$n" -ge 1 ]] && break; sleep 10; done
-say "running $n대 (앱 기동은 부팅 후 1~2분 더. 동작 확인: bash infra/test-worker-dlq.sh)"
+say "running $n대. 앱이 큐를 읽기 시작할 때까지 대기(부팅 2~3분 + 지표 지연, 최대 10분)…"
+for i in $(seq 1 40); do [[ "$(worker_activity)" -gt 0 ]] && break; sleep 15; done
 echo; verify

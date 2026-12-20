@@ -1,4 +1,4 @@
-== e2e 21:10:27  http://specbox-alb-413702595.us-east-1.elb.amazonaws.com  (사용자 id 1)
+== e2e 06:02:29  http://specbox-alb-1706348526.us-east-1.elb.amazonaws.com  (사용자 id 1)
   ✅ /health 200, DB 연결 확인: {'status': 'ok', 'db': 'ok'}
   ✅ 사용자 선택(쿠키 발급) 후 추천 화면으로 이동
   ✅ 추천 목록 표시, 공고 링크 2개
@@ -7,14 +7,12 @@
   ✅ 지원 등록 → 체크리스트 화면 /applications/1
      체크리스트 진행률(업로드 전): 필수 3개 중 0개 준비됨
   ✅ 체크리스트에 공고문 기준 안내 문구 표시
-  ✅ 서류 업로드 완료(Web → S3 PUT, Service 엔드포인트): e2e-1797768629
-     process_document 작업이 큐에 들어감(문서 id 7). 큐·DLQ 확인은 infra/e2e.sh
+  ✅ 서류 업로드 완료(Web → S3 PUT, Service 엔드포인트): e2e-1797800551
+     process_document 작업이 큐에 들어감(문서 id 8). 큐·DLQ 확인은 infra/e2e.sh
      체크리스트 진행률(업로드 후): 필수 3개 중 0개 준비됨
 -- Worker 처리 확인: 큐가 비고(2분 이내) DLQ에는 아무것도 없어야 한다
+     06:02:51 jobs=0 dlq=0
+     06:03:11 jobs=0 dlq=0
   ✅ process_document가 처리되어 큐에서 삭제됨, DLQ 0건 (Worker가 Processing 엔드포인트로 원본을 읽음)
--- 시험 서류 7 삭제: HTTP 200
+-- 시험 서류 8 삭제: HTTP 200
 ✅ e2e 통과
-
--- 추가 확인(CloudWatch AWS/SQS, specbox-jobs, 1분 단위, 0이 아닌 구간만; 명령: aws cloudwatch get-metric-statistics ...)
-   NumberOfMessagesSent    20:55 = 2 (I6 시험: recommend_batch, fail_test) / 21:10 = 1 (이 e2e의 process_document)
-   NumberOfMessagesDeleted 20:55 = 1 (recommend_batch만. fail_test는 삭제되지 않고 DLQ로 이동) / 21:10 = 1 (process_document, Worker가 성공 처리 후 삭제)

@@ -263,3 +263,14 @@
 - **실행 못 한 것**: 실제로 `down.sh` → `up.sh`를 돌려 복원되는지는 시험하지 못했다. 자동 모드 검사기가 `down.sh` 실행을 파괴적 동작으로 막았고(EC2·ALB·NAT·엔드포인트 삭제, RDS 중지), 우회하지 않고 사용자 판단에 맡겼다. 복원 경로가 시험되지 않았다는 점이 위험이므로, 캡처를 마친 뒤 사람이 직접 `bash infra/down.sh && bash infra/up.sh` 한 사이클을 돌려 확인하는 것을 권한다(약 30~40분, 끝나면 `bash infra/e2e.sh`·`bash infra/verify.sh`로 재검증).
 - 과금 현황(지금 켜져 있는 것): NAT, ALB, EC2(Web 2·Worker 1·수집기 1), Interface Endpoint 2개(SQS·SSM), RDS. 하루 끝에 `bash infra/down.sh`.
 - [ ] 캡처: (down 실행 후) EC2 목록이 비고 ALB·NAT·엔드포인트가 사라진 화면, RDS "중지됨" 상태 — "비용 관리" 절의 재료
+
+## 2026-12-21 [P0-I9 검증] down.sh → up.sh 실제 사이클, 랩 중단 사고와 대응
+- **사이클 결과**: `bash infra/down.sh`(05:32~05:39, 7분) → EC2·NAT·ALB·Interface Endpoint·EIP 0, RDS 중지 → `bash infra/up.sh`(05:39~) 로 복원. 복원 후 `e2e.sh`(통과)·`verify.sh`(PASS 7/FAIL 0)·`test-worker-dlq.sh`(성공·DLQ 경로 통과) 재실행. 로그: `docs/evidence/logs/P0-I9_down.txt`, `P0-I9_up.txt`, 복원 후 `P0-I8_e2e.txt`·`verify.txt`·`P0-I6_worker_test_after_cycle.txt`, 복원 전 기록은 `*_before_cycle.txt`로 보존. **ALB를 새로 만들어 접속 주소가 바뀐다**(`up.sh` 끝에 출력, 이 시점 `http://specbox-alb-1706348526.us-east-1.elb.amazonaws.com`). RDS 데이터(시드 사용자·공고)는 중지·재시작 후에도 그대로 남았다.
+### 트러블슈팅 (보고서 재료)
+- **랩 세션 만료로 자격증명 무효**: `down.sh`가 가드에서 멈춤(`ExpiredToken`), 아무것도 삭제되지 않았고 리소스는 계속 켜져 있었다. 사람이 랩을 다시 시작하고 `[specbox]` 프로필을 갱신해야 했다(첫 갱신은 반영 안 돼 한 번 더 필요했음).
+- **랩이 멈춘 동안 교체된 Worker·수집기가 조용히 죽어 있었다**: 23:18 KST(랩 세션 종료)에 ASG가 두 인스턴스를 교체했는데, 새 인스턴스는 인스턴스 역할 자격증명이 무효한 구간에 떠서 부팅 스크립트의 `aws s3 cp`가 403(HeadObject Forbidden)으로 6번 실패하고 종료했다(Worker 콘솔: `SSM Agent unable to acquire credentials`). Worker·수집기 ASG는 EC2 상태만 보므로 앱이 없어도 "정상"으로 남았다. Web은 ELB 헬스체크가 있어 05:11 KST에 스스로 교체돼 회복했다. **대응**: ① Worker·수집기 부팅 스크립트에 `trap ERR → shutdown -h now`를 넣어, 부팅이 실패하면 인스턴스를 멈춰 ASG가 새로 띄우게 함(랩이 복구될 때까지 교체를 반복하다 회복) ② `up-worker.sh --verify`에 "최근 6분 큐 수신 지표가 있는가" 점검 추가(인스턴스 running만 보던 점검은 이 실패를 놓쳤다) ③ 코드 묶음(S3 객체)은 무사했음을 확인.
+- **내 시험 스크립트의 오탐**: `test-worker-dlq.sh`가 큐 메시지 수가 한 번 0으로 보이면 "처리됨"으로 판정했는데, SQS 근사 메시지 수는 전송 직후 몇 초간 0으로 보일 수 있다. Worker가 죽어 있는 상태에서도 "성공"이 나왔다(CloudWatch 지표로 발견: 전송 2·수신 0). **대응**: 큐가 30초 연속 0이어야 통과(`test-worker-dlq.sh`, `e2e.sh`). 앞선 I6·e2e 증거는 지표에서 전송·삭제 건수가 일치해 유효함을 따로 확인했다.
+- **`up.sh`가 `down.sh` 직후 실패할 뻔함**: RDS가 `stopping`일 때 `up-rds.sh`는 `stopped`일 때만 시작하고 그 외에는 `available`을 기다리기만 해서 15분 뒤 실패했을 것 → 중지가 끝날 때까지 기다린 뒤 시작하도록 수정(사이클 시험 전에 코드를 읽다 발견).
+- **`up-worker.sh --verify`가 부팅 직후에 실패**(Worker는 정상): 새로 넣은 수신 지표 점검이 인스턴스 부팅·지표 지연보다 먼저 실행됨 → 수신 활동이 보일 때까지(최대 10분) 기다린 뒤 판정하도록 수정.
+- 사이클 중 남은 시험 메시지: 위 오탐 시험이 큐에 `fail_test`를 남겨 새 Worker가 DLQ로 보냈다 → 내용(`job_type=fail_test`)을 확인하고 그 1건만 삭제.
+- 한계: 랩 세션은 약 4시간마다 끝나고, 끝나는 동안 Worker·수집기는 위 자동 교체 루프로만 회복한다. 발표·캡처 직전에 `bash infra/up-web.sh --verify`·`up-worker.sh --verify`로 상태를 확인할 것.
