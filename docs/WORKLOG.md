@@ -47,3 +47,15 @@
 - 확인 방법: `pytest -q` 12 passed. sn=307319 → `['에너지관리기사','공조냉동기계기사','건축설비기사','경비.청소','정보통신']`, 사회형평 문구 없음. 샘플 목록 5건도 출력 확인(수자원공사 AI 인턴 → 빅데이터·데이터 분석·인공지능 등).
 - 가정: NCS 직무명이 많은 공고에서 NCS가 8칸을 다 차지해 사전 매칭이 밀리는 문제가 있어 NCS를 마지막에 둠. 대신 그런 공고는 `정보통신`이 잘릴 수 있는데, NCS 일치는 추천 점수에서 `ncs_codes`로 따로 계산하므로 영향 없다.
 - [ ] 캡처: 공고별 `extract_keywords` 출력(위 5건)
+
+## 2026-12-20 [P0-A2] 수집기 main (S3→큐, DB 미사용)
+- `collector/fetch.py` main: 목록 → `raw/{KST날짜}/list.json` → `state/known_sn.json`에 없는 sn만 상세 → `{sn}.json` → `ingest_postings` 발행. 수집기는 DB에 쓰지 않는다(Service VPC 수집기는 RDS 접근 불가 설계). 상세 하나라도 실패하면 예외로 끝내 메시지를 보내지 않는다(다음 실행에서 재시도).
+- 저장소·큐는 `STORAGE_MODE`/`QUEUE_MODE` 스위치(`common/postings_store.py`, `common/jobs_queue.py`; local은 `.storage/`, AWS는 S3/SQS). 레포 구조에 없는 `common/` 폴더를 새로 만든 이유: 수집기와 Worker가 같이 쓰는데 `app/storage.py`에 두면 서류 원본 코드와 섞이기 때문. (가정)
+- 신규 0건이어도 `ingest_postings`를 보낸다(기존 공고의 마감일·제목 변경 반영, upsert는 멱등).
+- 확인 방법: `pytest -q` 17 passed(API 대체: 첫 수집 전부 호출 / known이면 새 것만 / 전부 known이면 0 / 상세 실패 시 미발행). 실제 첫 수집 후 `.storage/postings/raw/2026-12-20/`에 `list.json`(2건), `307853.json`, `308007.json`, `queue/jobs.jsonl` 생성. 저장소에 `serviceKey` 문자열 없음.
+- 오늘 필터 결과가 2건뿐이다(샘플 때는 9건). 마감·신규 공고 변동 때문으로 추정, 확인하지는 않았다.
+- 알림: 수집이 **2번** 실행됐다(`jobs.jsonl` 요청 시각 17:51:18, 17:51:33 KST 기준 UTC 08:51). known_sn이 비어 있어 두 번 다 상세 2건을 호출했다(상세 호출 총 4회). 두 번째 수집의 `detail_calls=0`은 Worker가 `known_sn.json`을 갱신하는 A3 이후에 찍는다.
+- [ ] 캡처: 첫 수집 출력 줄 `[collector] list_calls=1 detail_calls=2 new=2 ...` (사용자 터미널 캡처 — 확인 필요), A3 이후 두 번째 수집 `detail_calls=0`
+
+### 트러블슈팅
+- `tee docs/evidence/logs/...`가 실패 — `docs/evidence/logs/` 디렉터리가 없었다(기존 캡처 폴더는 `docs/evidence_A/`). 로그 파일이 저장되지 않아 `.storage` 상태를 증거 파일 `P0-A2_first_run_files.txt`로 대신 남김. 명령 안내에 `mkdir -p`가 빠진 내 실수.
