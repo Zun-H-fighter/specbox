@@ -1,0 +1,5 @@
+[ingest] upserted=2 updated=0 skipped=0 known=2 elapsed=0.0s
+[ingest] upserted=2 updated=0 skipped=0 known=2 elapsed=0.0s
+[recommend] 아직 구현 안 됨(P0-A5): payload={'user_ids': None}
+[recommend] 아직 구현 안 됨(P0-A5): payload={'user_ids': None}
+[worker] processed=4

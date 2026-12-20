@@ -59,3 +59,18 @@
 
 ### 트러블슈팅
 - `tee docs/evidence/logs/...`가 실패 — `docs/evidence/logs/` 디렉터리가 없었다(기존 캡처 폴더는 `docs/evidence_A/`). 로그 파일이 저장되지 않아 `.storage` 상태를 증거 파일 `P0-A2_first_run_files.txt`로 대신 남김. 명령 안내에 `mkdir -p`가 빠진 내 실수.
+
+## 2026-12-20 [P0-A3] ingest_postings 작업 (S3 원문 → DB upsert)
+- `worker/jobs/ingest.py`: 상세가 있는 공고는 `INSERT … ON DUPLICATE KEY UPDATE`로 전부 갱신, 목록 데이터만 있는 공고는 이미 DB에 있을 때만 UPDATE하고 `files`·`raw_json`은 건드리지 않는다(목록의 `files`는 항상 `[]`라 상세 첨부가 지워지는 함정). 목록에만 있고 DB에 없는 공고는 넣지 않는다 → known에 안 들어가 다음 수집에서 상세를 부른다.
+- 처리 후 `state/known_sn.json`에 상세까지 저장된 sn만 추가하고 `recommend_batch`를 발행한다. `recommend`는 P0-A5 전까지 로그만 남기는 자리표시자(성공 처리) — A5에서 교체.
+- `worker/main.py --once`: 로컬 큐를 후속 메시지까지 처리. 핸들러 예외는 삼키지 않고 메시지를 큐에 남긴 채 실패한다.
+- 확인 방법: `pytest -q` 19 passed(같은 메시지 2회 처리 후 행 수 1, 목록만의 갱신이 `files`를 보존). 실제 데이터: DB 0건 → `python -m worker.main --once`(같은 `ingest_postings` 메시지 2개 처리, `upserted=2` 두 번, `processed=4`) → `COUNT(*)`=2. 이어서 `python -m collector.fetch` 두 번째 수집 `list_calls=1 detail_calls=0 new=0` (첫 수집은 상세 2건 호출). 증거: `docs/evidence/logs/P0-A3_ingest.txt`, `P0-A2_second_run.txt`.
+- 알림: 두 번째 수집이 쌓은 `ingest_postings` 메시지 1개가 큐에 아직 남아 있다(다음 `--once`에서 처리, 멱등이라 무해).
+- 관찰: 오늘 공고 2건 중 우체국금융개발원(308007)은 응시자격에서 뽑힌 제출서류 후보가 0개, 국악방송(307853)은 자격증 1항목. 마감이 12/21·12/24라 데모 때는 이미 마감일 수 있다 → P0-C1 시드의 `source='sample'` 공고로 데모를 구성한다.
+- [x] 캡처: `docs/evidence_A/DB 멱등성 증거1.png`, `증거2.png`, `docs/evidence/logs/P0-A3_ingest.txt`, `P0-A2_second_run.txt`
+- [ ] 캡처(A2): 첫 수집 출력 줄은 터미널에 남아 있는지 사용자 확인 중
+
+### 트러블슈팅
+- `Unknown column 'org_name' in 'field list'` → 원인: 4주 전 만든 Docker 볼륨에 고용24 시절 옛 `postings` 스키마가 남아 있었음(`schema.sql`은 DB가 처음 만들어질 때만 적용). 7개 테이블 모두 0행임을 확인하고 `docker compose down -v` 후 `up -d db`. 교훈: 스키마를 바꾸면 반드시 `down -v`(CLAUDE.md 2절).
+- `mysql` CLI 출력의 한글이 `???`로 보임 → 저장 문제가 아니라 클라이언트 문자셋. `--default-character-set=utf8mb4`로 조회하면 정상.
+- Docker가 WSL에서 안 보임 → Docker Desktop 실행 + WSL integration 켜기(사람 작업).

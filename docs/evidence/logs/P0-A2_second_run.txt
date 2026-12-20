@@ -1,0 +1,1 @@
+[collector] list_calls=1 detail_calls=0 new=0 elapsed=0.5s
