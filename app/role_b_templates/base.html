@@ -23,12 +23,16 @@
       <a href="/vault" class="nav-link {% if path.startswith('/vault') %}active{% endif %}" {% if path.startswith('/vault') %}aria-current="page"{% endif %}>
         <span class="nav-icon nav-doc" aria-hidden="true"></span><span>서류 금고</span>
       </a>
+      <a href="/profile" class="nav-link {% if path=='/profile' %}active{% endif %}" {% if path=='/profile' %}aria-current="page"{% endif %}>
+        <span class="nav-icon nav-doc" aria-hidden="true"></span><span>프로필</span>
+      </a>
       <a href="/role-b/notifications" class="nav-link {% if path.startswith('/role-b/notifications') %}active{% endif %}" {% if path.startswith('/role-b/notifications') %}aria-current="page"{% endif %}>
         <span class="nav-icon nav-bell" aria-hidden="true"></span><span>알림</span>
       </a>
     </nav>
     <div class="sidebar-bottom">
-      <div class="workspace"><span class="workspace-avatar">S</span><div><strong>SpecBox</strong><small>서류 관리 워크스페이스</small></div></div>
+      {% if user %}<div class="workspace"><span class="workspace-avatar">{{ user.name[:1] }}</span><div><strong>{{ user.name }}</strong><form method="post" action="/users/logout" style="margin:0"><button type="submit" class="ghost compact" style="padding:0;min-height:0;color:#b5ebdb">사용자 전환</button></form></div></div>
+      {% else %}<div class="workspace"><span class="workspace-avatar">S</span><div><strong>SpecBox</strong><small><a href="/users" style="color:#b5ebdb">사용자 선택</a></small></div></div>{% endif %}
     </div>
   </aside>
   <div class="workspace-main">

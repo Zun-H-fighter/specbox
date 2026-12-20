@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}사용자 선택 · SpecBox{% endblock %}
+{% block section_name %}사용자 선택{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1 class="page-title">데모 사용자 선택</h1><p class="subtitle">로그인 없이 시연용 사용자를 고릅니다. 모든 데이터는 가상입니다.</p></div>
+</div>
+{% if users %}
+<div class="user-cards">
+  {% for u in users %}
+  <form class="panel user-card" method="post" action="/users/select">
+    <input type="hidden" name="user_id" value="{{ u.id }}">
+    <div class="company-mark" aria-hidden="true">{{ u.name[:1] }}</div>
+    <div class="wrap"><h2>{{ u.name }}</h2><p class="muted small">{{ u.major or '전공 미입력' }}{% if u.ncs_names %} · 희망 {{ u.ncs_names|join(', ') }}{% endif %}</p></div>
+    <button type="submit" {% if current == u.id|string %}class="secondary"{% endif %}>{{ '선택됨 · 계속' if current == u.id|string else '이 사용자로 시작' }}</button>
+  </form>
+  {% endfor %}
+</div>
+{% else %}
+<div class="panel"><div class="empty"><div class="empty-mark" aria-hidden="true">☺</div><strong>데모 사용자가 없습니다.</strong><p><code>python -m scripts.seed</code>를 실행하세요.</p></div></div>
+{% endif %}
+{% endblock %}

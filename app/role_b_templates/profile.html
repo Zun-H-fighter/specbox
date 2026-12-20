@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}프로필 · SpecBox{% endblock %}
+{% block section_name %}프로필{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1 class="page-title">내 프로필</h1><p class="subtitle">희망 직무·지역·학력과 보유 자격증을 바탕으로 공고를 추천합니다. 저장하면 추천이 다시 계산됩니다.</p></div>
+</div>
+{% if saved %}<div class="panel notice ok" role="status"><div class="panel-body">저장했어요. 추천을 다시 계산했습니다.</div></div>{% endif %}
+{% if error %}<div class="panel notice err" role="alert"><div class="panel-body">{{ error }}</div></div>{% endif %}
+<form class="panel" method="post" action="/profile">
+  <div class="panel-head"><div><h2>기본 정보</h2></div></div>
+  <div class="panel-body form-grid">
+    <div class="field"><label for="name">이름</label><input id="name" name="name" required maxlength="100" value="{{ profile.name }}"></div>
+    <div class="field"><label for="major">전공</label><input id="major" name="major" maxlength="100" value="{{ profile.major or '' }}"></div>
+    <div class="field"><label for="edu">학력</label>
+      <select id="edu" name="edu" required>
+        {% for code, label in edu_options.items() %}<option value="{{ code }}" {% if sel_edu == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+      <p class="field-note">고졸·전문대졸 코드는 공공데이터 응답에서 아직 확인하지 못해 목록에 없습니다.</p></div>
+  </div>
+  <div class="panel-head"><div><h2>희망 직무 (NCS)</h2><p class="muted small">하나 이상 선택</p></div></div>
+  <div class="panel-body"><div class="check-grid">
+    {% for code, label in ncs_options.items() %}<label class="check"><input type="checkbox" name="ncs" value="{{ code }}" {% if code in sel_ncs %}checked{% endif %}> {{ label }}</label>{% endfor %}
+  </div></div>
+  <div class="panel-head"><div><h2>희망 근무 지역</h2><p class="muted small">공고에 나온 지역 코드만 표시합니다 (서울·부산 등은 확인되면 추가)</p></div></div>
+  <div class="panel-body"><div class="check-grid">
+    {% for code, label in region_options.items() %}<label class="check"><input type="checkbox" name="regions" value="{{ code }}" {% if code in sel_regions %}checked{% endif %}> {{ label }}</label>{% endfor %}
+  </div></div>
+  <div class="panel-head"><div><h2>보유 자격증·스킬</h2></div></div>
+  <div class="panel-body"><div class="field"><label for="skills">쉼표(,) 또는 줄바꿈으로 구분</label>
+    <textarea id="skills" name="skills" rows="3" placeholder="정보처리기사, Python, AWS">{{ skills_text }}</textarea>
+    <p class="field-note">공고의 키워드와 같은 표기일 때 일치로 계산합니다(예: 정보처리기사, Python, AWS, TOEIC).</p></div>
+    <div class="row" style="margin-top:18px"><button type="submit">저장하고 추천 다시 계산</button><a class="button secondary" href="/role-b">취소</a></div></div>
+</form>
+{% endblock %}

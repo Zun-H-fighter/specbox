@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, FastAPI, Form, File, HTTPException, Requ
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
+from .auth import current_user_id, user_row
 from .role_b_config import setting, today_kst, KST
 from .role_b_db import transaction, lock_user
 from .checklist import (DOC_TYPES, CERT_TYPES, LANG_TYPES, EXAMS, GRADES, doc_exam,
@@ -34,27 +35,8 @@ def safe_url(value):
         return ""
 
 def current_user(request: Request):
-    """Local single-user demo only. Real shared auth must override this dependency."""
-    if setting("B_DEMO_MODE", "1") != "1":
-        raise HTTPException(503, "팀 인증 연동이 필요합니다.")
-    if not request.client or request.client.host not in ("127.0.0.1", "::1"):
-        raise HTTPException(403, "Role B 데모는 로컬에서만 사용 가능합니다.")
-    host = request.url.hostname
-    if host not in ("localhost", "127.0.0.1", "::1"):
-        raise HTTPException(403, "로컬 주소로 접속하세요.")
-    if request.method not in ("GET", "HEAD", "OPTIONS"):
-        origin = request.headers.get("origin")
-        if origin and origin.rstrip("/") != str(request.base_url).rstrip("/"):
-            raise HTTPException(403, "다른 출처의 요청입니다.")
-        if request.headers.get("sec-fetch-site") == "cross-site":
-            raise HTTPException(403, "다른 출처의 요청입니다.")
-    with transaction() as cur:
-        cur.execute("SELECT id FROM users WHERE email=%s",
-                    (setting("B_DEMO_USER_EMAIL", "role-b-demo@example.invalid"),))
-        row = cur.fetchone()
-    if not row:
-        raise HTTPException(503, "먼저 python -m scripts.seed_role_b 명령을 실행하세요.")
-    return row["id"]
+    """데모 사용자 쿠키(specbox_user)로 판정 — app/auth.py. 없으면 /users로 303."""
+    return current_user_id(request)
 
 def display_kst(value):
     if value is None:
@@ -66,7 +48,7 @@ def display_kst(value):
 def page(request, name, **values):
     return templates.TemplateResponse(request=request, name=name, context={
         "types": DOC_TYPES, "states": STATES, "statuses": STATUS, "notification_kinds": KIND_LABEL,
-        "safe_url": safe_url, "exam": doc_exam, "exam_types": EXAMS, "kst": display_kst,
+        "user": user_row(request), "safe_url": safe_url, "exam": doc_exam, "exam_types": EXAMS, "kst": display_kst,
         "cert_types": CERT_TYPES, "lang_types": LANG_TYPES,
         "queue_mode": setting("B_DOCUMENT_JOB_MODE", "local") == "sqs", **values})
 

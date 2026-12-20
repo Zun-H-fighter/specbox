@@ -113,3 +113,14 @@
 ### 트러블슈팅
 - `Field 'label' doesn't have a default value` → B의 `INSERT INTO checklist_items`가 새 스키마의 `label`(NOT NULL)을 안 채움 → INSERT 보강.
 - `/role-b/vault` 404 → 라우트는 `/vault`(내가 URL을 잘못 침). 
+
+## 2026-12-20 [P0-C2] 데모 사용자 선택(쿠키) + 프로필 편집
+- `app/auth.py`: 쿠키 `specbox_user`(= users.id, HttpOnly, SameSite=Lax)로 현재 사용자를 판정. 쿠키가 없거나 없는 사용자면 `/users`로 303. POST는 같은 출처만 허용(쿠키 인증이라 CSRF 방어: `Origin`·`Sec-Fetch-Site` 검사).
+- B 화면과 연결: `app/role_b.py`의 `current_user`가 이 쿠키를 쓰도록 바꿨다(함수 이름은 유지 — B 테스트가 `dependency_overrides`로 쓴다). **B의 로컬 전용(127.0.0.1만 허용, `B_DEMO_USER_EMAIL` 단일 사용자) 제한을 제거** — ALB 뒤 AWS에서 쓰려면 필요했다. `B_DEMO_MODE`는 이제 `seed_role_b.py` 가드에서만 쓰인다.
+- `app/web.py`: `/users`(사용자 카드 선택), `POST /users/select`·`/users/logout`, `/profile`(조회·저장). `app/profile.py`: 입력 검증 순수 함수(NCS·지역은 `app/codes.py` 코드표에 있는 값만, 학력은 R7050/R7060/R7070, skills는 쉼표·줄바꿈 분리·대소문자 무시 중복 제거·30개/50자 한도). 잘못된 입력은 400으로 폼을 입력값 유지한 채 다시 보여 준다.
+- 저장 시 `users` UPDATE를 커밋한 **뒤** `recommend_batch`(해당 user_id)를 발행한다. 로컬(`QUEUE_MODE=local`)에는 상시 Worker가 없어 같은 프로세스에서 `run_local_once()`로 바로 처리 → 저장 직후 추천이 갱신된다(SPEC 3-5). 발행 실패는 저장을 되돌리지 않고 로그만 남긴다(다음 배치가 다시 계산).
+- 화면: B의 `base.html`·`theme.css`를 재사용(프로필 메뉴, 사이드바 하단에 현재 사용자·"사용자 전환"). 새 템플릿 `users.html`, `profile.html`.
+- 확인 방법: `pytest -q` 69 passed(+프로필 검증 순수 함수, 실제 DB 웹 흐름: 쿠키 없음→/users, 선택→쿠키 Set-Cookie HttpOnly, 저장→DB 반영+추천 행 수=열린 공고 수, 잘못된 입력→400·미저장, 타 출처 POST→403, 없는 사용자 쿠키→303). 서버를 띄워 김정보 선택 후 `/profile`에 NCS R600020, 지역 R3012·R3024, 학력 R7050, skills가 채워지고 `/role-b`·`/vault`가 같은 쿠키로 200.
+- 한계(보고서에 명시): 쿠키 값이 users.id 그대로라 누구나 다른 데모 사용자로 바꿀 수 있다. SPEC 결정("로그인 없이 데모 사용자를 고름")에 따른 것이고 가짜 데이터만 있다는 전제다. 실제 서비스라면 서명된 세션·로그인이 필요하다.
+- 가정: ① 로그인 직후 이동 경로 `HOME`을 C3 전까지 `/role-b`로 둠(C3에서 `/`로 변경). ② 사용자 학력 선택지에서 R7010(학력무관)은 공고 조건이라 제외, 고졸·전문대졸은 코드를 확인 못 해 없음(화면에 안내문). ③ 지역 목록은 샘플에서 확인된 14개뿐(서울·부산 등 없음).
+- [ ] 캡처: `/users` 사용자 선택 화면, `/profile` 화면(저장 후 "저장했어요" 배너)
