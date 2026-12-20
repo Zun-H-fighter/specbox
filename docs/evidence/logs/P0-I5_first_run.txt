@@ -1,0 +1,38 @@
+  + Elastic IP 할당 (eipalloc-0caf34929bb2bbf99)
+  + NAT 생성 요청 (nat-0e031fef23369e2b0), available 대기 중…
+  + rt-svc-private 0.0.0.0/0 → NAT
+✅ NAT 준비됨. 끝나면 infra/down-nat.sh 로 지우세요(시간당 과금).
+== Web 생성 (리전 us-east-1)
+[0/6] 선행 확인
+  = NAT 경로 있음
+묶음: 파일 96개, 116K
+최상위: .gitignore CLAUDE.md README.md app collector common db docker-compose.yml infra pytest.ini requirements-role-b.txt requirements.txt samples scripts tests worker 
+✅ s3://specbox-postings-7101c010/deploy/specbox.tar.gz 업로드
+  = SSM /specbox/db_host 있음
+  = SSM /specbox/db_password 있음
+[1/6] 대상 그룹 specbox-web-tg (HTTP 8000, 헬스체크 /health)
+  + 생성
+[2/6] ALB specbox-alb (인터넷 연결, svc-public-a·b, sg-alb)
+  + 생성, active 대기 중…
+[3/6] 리스너 80 → specbox-web-tg
+  + 생성
+[4/6] 시작 템플릿 specbox-web-lt (AL2023, t3.micro, sg-web, LabInstanceProfile, IMDSv2 필수)
+  + 생성
+[5/6] Auto Scaling 그룹 specbox-web-asg (최소·희망 2, 최대 4, svc-private-a·b, ELB 헬스체크)
+  + 생성
+[6/6] 대상 그룹 healthy 2개 대기 (부팅에 5~8분: dnf·pip 설치, 스키마 적용)
+  healthy 2개
+
+== 설계 점검
+  ✅ ALB 있음 (인터넷 연결, 80)
+  ✅ ASG 최소 2 / 희망 2 / 최대 4
+  ✅ 대상 그룹 healthy 2개
+  ✅ Web 인스턴스에 공인 IP 없음(private)
+  ✅ ALB 주소 /health → 200 (DB 연결 확인 포함)
+  ✅ ALB 주소 /users → 200
+✅ 모두 통과
+
+접속 주소: http://specbox-alb-413702595.us-east-1.elb.amazonaws.com
+exit=0
+
+[exited with code 0]
