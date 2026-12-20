@@ -107,3 +107,15 @@ def test_handle_upsert_멱등(conn):
             cur.execute("DELETE FROM postings WHERE id=%s", [pid])
             cur.execute("DELETE FROM users WHERE id=%s", [uid])
         conn.commit()
+
+
+def test_seed_샘플공고_구성():
+    from datetime import date
+    from scripts.seed import sample_postings
+    today = date(2026, 12, 20)
+    rows = sample_postings(today)
+    assert len(rows) == 2 and all(r["source"] == "sample" for r in rows)
+    assert all(r["title"].startswith("[샘플]") and r["deadline"] > today for r in rows)
+    assert {r["source_id"] for r in rows} == {307285, 307319}
+    types = [d["doc_type"] for d in json.loads(rows[0]["required_docs"])]
+    assert "graduation_expected" in types and "english_speaking" in types

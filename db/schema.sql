@@ -3,8 +3,9 @@ CREATE TABLE users (
   email VARCHAR(255) NOT NULL UNIQUE,
   name VARCHAR(100) NOT NULL,
   major VARCHAR(100),
-  desired_fields JSON,
-  skills JSON,
+  desired_fields JSON,                             -- 객체 {"ncs": ["R600020"], "regions": ["R3012"], "edu": "R7050"}
+  skills JSON,                                     -- 보유 자격증·키워드 문자열 배열 ["정보처리기사", "Python"]
+  -- 로그인 없이 데모 사용자를 고르는 방식이라 비밀번호 컬럼은 없다
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) DEFAULT CHARSET = utf8mb4;
 
@@ -42,7 +43,7 @@ CREATE TABLE recommendations (
   user_id BIGINT NOT NULL,
   posting_id BIGINT NOT NULL,
   score DECIMAL(5, 4) NOT NULL,
-  matched_keywords JSON,
+  matched_keywords JSON,                           -- 근거 객체 {"keywords": [], "ncs": [], "regions": [], "edu_ok": bool, "penalized": bool}
   computed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (user_id, posting_id),
   FOREIGN KEY (user_id) REFERENCES users (id),

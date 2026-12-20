@@ -32,8 +32,9 @@
 |---|---|
 | 로컬 개발 환경 | ✅ WSL + venv + docker-compose MySQL 8, 스키마 7개 테이블 |
 | 데이터 소스 | ✅ 공공데이터포털 15125273 승인(2028-11-27까지). 고용24는 개인회원 사용 불가라 폐기 |
-| `collector/alio_collector.py` | ✅ A-0~A-7: API 호출(재시도·결과코드 검사), 목록 페이지 수집, 상세, 원문 정리, 날짜 파싱, posting 변환, 제출서류 후보 추출 / ❌ A-8~A-10: DB 증분 upsert, main |
-| 웹 `app/main.py` | `/health`만 있음 |
+| `collector/parse.py`, `fetch.py` | ✅ P0-A1~A2: 순수 함수 분리, 키워드 추출(A4), 수집 main(S3 저장 → 큐, DB 미사용) |
+| `worker/` | ✅ P0-A3 ingest, P0-A5 추천 점수, `--once` 로컬 실행 |
+| 웹 `app/main.py` | `/health`만 있음 (P0-C2~C7 예정). 설정·DB·코드표·시드(`python -m scripts.seed`)는 P0-C1에서 완료 |
 | Worker, 서류 금고, 체크리스트, 알림 | ❌ 없음 (B 담당이었음. `feat/vault` 브랜치 원격에 없음 — 사용자에게 팀원 진행 상황 확인) |
 | AWS 인프라 | ❌ 아직 안 만듦. 설계와 설정값은 이 문서 5절 |
 
@@ -54,10 +55,12 @@
 ### 3-1. DB
 `db/schema.sql`이 기준. 7개 테이블: `users`, `postings`, `recommendations`, `documents`, `applications`, `checklist_items`, `notifications`.
 
-**이번에 바꿀 것 (P0-C1에서 반영)**
+**P0-C1에서 반영한 것 (2026-12-20)**
 - `users.desired_fields`는 JSON **객체**로 쓴다: `{"ncs": ["R600020"], "regions": ["R3024"], "edu": "R7050"}`. (기존 "JSON 배열" 설명은 폐기)
 - `users.skills`는 보유 자격증·키워드 문자열 배열: `["정보처리기사", "AWS", "Python"]`.
 - 로그인 없이 데모 사용자를 고르는 방식이라 비밀번호 컬럼은 추가하지 않는다.
+- `recommendations.matched_keywords`는 키워드 배열이 아니라 **근거 객체**다: `{"keywords": ["Python"], "ncs": ["R600020"], "regions": ["R3012"], "edu_ok": true, "penalized": false}` (P0-A5). 칩은 `keywords`, "왜 추천했는지"는 나머지로 보여 준다.
+- 코드표(`app/codes.py`)는 샘플 응답에서 확인된 NCS·지역·학력 코드만 담았다(공식 코드정의서 전체 아님). 학력 코드 중 확인된 것: R7010 학력무관, R7050 대졸(4년), R7060 석사, R7070 박사.
 
 ### 3-2. `postings` ↔ API 필드
 | 컬럼 | API 필드 / 규칙 |
