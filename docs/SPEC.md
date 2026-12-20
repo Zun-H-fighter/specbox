@@ -181,7 +181,7 @@
 | P0-I3 | RDS MySQL 8.0 `db.t3.micro` 단일 AZ, 서브넷 그룹(Data a·b), `sg-rds`, 스키마 적용. DB 비밀번호는 SSM `/specbox/db_password` | Web에서 접속, 테이블 7개 |
 | P0-I4 | 배포 방식: 앱 코드는 `specbox-postings` 버킷의 `deploy/specbox.tar.gz`로 올리고, user-data가 받아서 실행(Service는 NAT로 pip 가능). `infra/deploy.sh`가 tar 업로드 + ASG 인스턴스 새로 고침 | — |
 | P0-I5 | Web: 시작 템플릿(AL2023, t3.micro, `sg-web`, `LabInstanceProfile`, user-data로 uvicorn 8000을 systemd로) + 대상 그룹(`/health`) + ALB(80) + ASG(최소·희망 2, 최대 4, svc-private-a·b) | ALB 주소로 웹 접속, 인스턴스 1대 종료해도 응답 유지 → ASG가 복구 |
-| P0-I6 | Worker AMI: Service VPC 임시 인스턴스에서 패키지(+P1이면 모델) 설치 후 AMI 생성 → Processing의 Worker ASG(최소 1, 최대 3)가 그 AMI로 `python -m worker.main` systemd 실행 | Worker 로그에 메시지 처리 기록 |
+| P0-I6 | Worker AMI: Service VPC 임시 인스턴스에서 패키지(+P1이면 모델) 설치 후 AMI 생성 → Processing의 Worker ASG(최소 1, 최대 3)가 그 AMI로 `python -m worker.main` systemd 실행 | Worker 로그에 메시지 처리 기록 | **구현 메모:** AMI에는 패키지(venv)만 굽고 앱 코드는 부팅 때 S3에서 받는다. Worker가 SSM에서 DB 정보를 읽도록 SSM Interface Endpoint를 추가했다(5-3).
 | P0-I7 | 수집기: Service private의 EC2 1대(`sg-collector`, RDS 허용 목록에 없음), cron 08:30 KST `python -m collector.fetch` | 다음 날 아침 자동 수집 로그 (데모 때는 수동 실행으로 대체 가능) |
 | P0-I8 | 침해 가정 테스트 스크립트 `infra/verify.sh` + 결과 저장 (5-5) | 4개 테스트 결과가 `docs/evidence/logs/verify.txt` |
 | P0-I9 | `infra/down.sh`: NAT·ALB·Interface Endpoint 삭제, ASG 0, RDS 중지 / `infra/up.sh` 재생성 | 하루 끝에 실행 |
@@ -230,6 +230,7 @@ DNS 확인·DNS 호스트 이름 모두 켬. 이름 `specbox-<vpc>-<역할>`, �
 | Processing 무 NAT + Endpoint | 원본을 다루는 서버가 인터넷으로 데이터를 내보낼 경로 자체를 제거. AWS 서비스만 Endpoint로 |
 | S3 버킷 정책 `aws:SourceVpce` | "업로드는 웹, 열람은 처리 서버만"을 IAM이 아닌 네트워크 출처로 강제(랩은 IAM을 못 만듦) |
 | ALB | 인터넷 진입점을 하나로 만들고 Web을 프라이빗에 숨김, 헬스체크로 장애 인스턴스 제외. **트래픽 분산이 주목적이 아님** |
+| SSM Interface Endpoint (Processing) | **I6에서 추가.** 무 NAT인 Worker가 DB 비밀번호를 SSM Parameter Store(SecureString)에서 읽으려면 필요. 대안(비밀번호를 user-data·AMI에 넣기)은 비밀값이 시작 템플릿·이미지에 남아 CLAUDE.md 3절 위반 |
 | Web ASG 최소 2 | 한 대가 죽어도 서비스 유지(가용성), 자동 복구 |
 | SQS + DLQ | 수집·추천·알림을 웹 요청과 분리, 실패 작업 3회 재시도 후 격리해 전체 배치가 멈추지 않게 |
 | Worker ASG 예약+대상 추적 | 부하는 사용자 트래픽이 아니라 **매일 아침 수집·추천 재계산·알림 배치**에서 생김(교수님이 "채용 시즌 트래픽" 전제를 반려). 배치 직전 미리 늘리고 큐 적체로 보정 |

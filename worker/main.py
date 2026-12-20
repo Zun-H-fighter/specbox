@@ -1,7 +1,7 @@
 """Worker 진입점. `python -m worker.main --once`: 로컬 큐에 쌓인 작업을 (후속 작업 포함) 모두 처리하고 끝낸다.
 
 핸들러가 예외를 던지면 삼키지 않는다: 메시지는 큐에 남고 프로세스가 실패로 끝난다(SQS에서는 재시도·DLQ).
-SQS 폴링 루프는 P0-I6에서 추가한다.
+`--poll`: SQS 상주 폴링(worker/sqs_loop.py, AWS Worker ASG에서 실행).
 """
 import json
 import sys
@@ -51,5 +51,8 @@ def run_local_once() -> int:
 if __name__ == "__main__":
     if "--once" in sys.argv:
         print(f"[worker] processed={run_local_once()}")
+    elif "--poll" in sys.argv:
+        from worker.sqs_loop import run_poll
+        run_poll()
     else:
-        sys.exit("현재는 --once만 지원 (SQS 모드는 P0-I6)")
+        sys.exit("사용법: python -m worker.main --once | --poll")

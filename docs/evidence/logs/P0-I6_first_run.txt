@@ -1,0 +1,30 @@
+== Worker 생성 (리전 us-east-1)
+[0/5] 선행 확인
+  = Service NAT 경로 있음 (AMI 굽기용)
+  = deploy/specbox.tar.gz 있음
+[1/5] SSM Interface Endpoint (Processing) — Worker가 NAT 없이 DB 비밀번호를 SSM에서 읽기 위함 (시간당 과금)
+  + 생성 (vpce-0861efb31a9da5352), available 대기 중…
+[2/5] Worker AMI (패키지만 굽는다. 코드는 부팅 때 S3에서)
+  + 임시 인스턴스 i-0ee123ebb656d5e25 시작, 패키지 설치 후 스스로 멈출 때까지 대기(최대 15분)…
+  + AMI ami-06be9042264b1b020 생성 중…
+  + AMI available
+    임시 인스턴스 종료
+[3/5] 시작 템플릿 specbox-worker-lt (t3.micro, sg-worker, LabInstanceProfile, IMDSv2 필수, 공인 IP 없음)
+  + 생성
+[4/5] Auto Scaling 그룹 specbox-worker-asg (최소 1, 최대 3, proc-private-a·b)
+  + 생성
+[5/5] Worker 인스턴스 running 대기
+  running 1대 (앱 기동은 부팅 후 1~2분 더. 동작 확인: bash infra/test-worker-dlq.sh)
+
+== 설계 점검
+  ✅ SSM Interface Endpoint (Processing) available
+  ✅ Worker AMI 있음
+  ✅ Worker ASG 최소 1 / 희망 1 / 최대 3
+  ✅ Worker 인스턴스 running
+  ✅ Worker에 공인 IP 없음
+  ✅ Worker는 Processing 서브넷에만 있음
+  ✅ Processing 라우트에 0.0.0.0/0 없음 (NAT 없음 유지)
+✅ 모두 통과
+exit=0
+
+[exited with code 0]

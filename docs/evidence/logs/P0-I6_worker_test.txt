@@ -1,0 +1,12 @@
+20:55:44 시작: 두 큐 모두 비어 있음
+== A) 성공 경로: recommend_batch
+20:55:45 recommend_batch 전송
+20:55:51 jobs 큐 남은 메시지=0
+✅ A) Worker가 처리하고 큐에서 삭제함
+== B) 실패 경로: fail_test → 3회 수신 → DLQ
+20:55:52 fail_test 전송
+20:56:04 jobs=1 dlq=0
+20:56:41 jobs=1 dlq=0
+20:57:06 DLQ에 도착
+✅ B) fail_test가 DLQ로 이동함 (시험 메시지는 DLQ에서 지움)
+✅ 모두 통과

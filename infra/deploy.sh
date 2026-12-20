@@ -29,11 +29,12 @@ if (( DRY )); then echo "== DRY-RUN: 올리지 않았습니다."; exit 0; fi
 aws s3 cp "$tmp" "s3://$B_POST/deploy/specbox.tar.gz" --only-show-errors
 echo "✅ s3://$B_POST/deploy/specbox.tar.gz 업로드"
 (( NO_REFRESH )) && exit 0
-asg=$(aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names specbox-web-asg --query 'AutoScalingGroups[0].AutoScalingGroupName' --output text 2>/dev/null || true)
-if [[ -z "$asg" || "$asg" == "None" ]]; then echo "(Web ASG 없음 — 새로 고침 생략)"; exit 0; fi
-if aws autoscaling describe-instance-refreshes --auto-scaling-group-name "$asg" --query 'InstanceRefreshes[?Status==`InProgress` || Status==`Pending`] | length(@)' --output text | grep -qv '^0$'; then
-  echo "이미 진행 중인 인스턴스 새로 고침이 있어 새로 시작하지 않습니다."; exit 0
-fi
-aws autoscaling start-instance-refresh --auto-scaling-group-name "$asg" \
-  --preferences '{"MinHealthyPercentage":50,"InstanceWarmup":300}' >/dev/null
-echo "✅ 인스턴스 새로 고침 시작(최소 50% 유지). 진행: aws autoscaling describe-instance-refreshes --auto-scaling-group-name $asg"
+for asg in specbox-web-asg specbox-worker-asg; do      # Worker도 코드를 부팅 때 S3에서 받으므로 같이 새로 고친다
+  name=$(aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names "$asg" --query 'AutoScalingGroups[0].AutoScalingGroupName' --output text 2>/dev/null || true)
+  if [[ -z "$name" || "$name" == "None" ]]; then echo "($asg 없음 — 새로 고침 생략)"; continue; fi
+  if aws autoscaling describe-instance-refreshes --auto-scaling-group-name "$asg" --query 'InstanceRefreshes[?Status==`InProgress` || Status==`Pending`] | length(@)' --output text | grep -qv '^0$'; then
+    echo "$asg: 이미 진행 중인 새로 고침이 있어 새로 시작하지 않습니다."; continue
+  fi
+  aws autoscaling start-instance-refresh --auto-scaling-group-name "$asg" --preferences '{"MinHealthyPercentage":50,"InstanceWarmup":300}' >/dev/null
+  echo "✅ $asg 인스턴스 새로 고침 시작(최소 50% 유지)"
+done
