@@ -22,7 +22,8 @@ echo "$(ts) 시작: 두 큐 모두 비어 있음"
 echo "== A) 성공 경로: recommend_batch"
 aws sqs send-message --queue-url "$QUEUE_URL" --message-body "$(body recommend_batch)" >/dev/null
 echo "$(ts) recommend_batch 전송"
-okA=""; for i in $(seq 1 24); do sleep 5; n=$(count "$QUEUE_URL"); echo "$(ts) jobs 큐 남은 메시지=$n"; [[ "$n" == "0" ]] && { okA=1; break; }; done
+# SQS의 근사 메시지 수는 전송 직후 몇 초간 0으로 보일 수 있다(집계 지연). 0을 한 번 본 것으로 "처리됨"이라 하지 않고 30초 연속 0이어야 통과.
+okA=""; zeros=0; for i in $(seq 1 36); do sleep 5; n=$(count "$QUEUE_URL"); echo "$(ts) jobs 큐 남은 메시지=$n"; if [[ "$n" == "0" ]]; then zeros=$((zeros+1)); else zeros=0; fi; [[ "$zeros" -ge 6 ]] && { okA=1; break; }; done
 [[ -n "$okA" ]] && echo "✅ A) Worker가 처리하고 큐에서 삭제함" || { echo "❌ A) 2분 안에 처리되지 않음 — Worker가 큐를 못 읽거나 DB 접속 실패(콘솔 출력/ASG 확인)"; exit 1; }
 
 echo "== B) 실패 경로: fail_test → 3회 수신 → DLQ"

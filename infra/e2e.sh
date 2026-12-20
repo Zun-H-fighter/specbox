@@ -16,7 +16,7 @@ echo "$out" | grep -v '^DOC_ID='
 doc=$(grep '^DOC_ID=' <<<"$out" | cut -d= -f2)
 [[ "${rc:-0}" == "0" ]] || { echo "❌ HTTP 단계 실패"; }
 echo "-- Worker 처리 확인: 큐가 비고(2분 이내) DLQ에는 아무것도 없어야 한다"
-okq=""; for i in $(seq 1 24); do sleep 5; j=$(count "$QUEUE_URL"); (( i % 3 == 0 )) && echo "     $(date +%H:%M:%S) jobs=$j dlq=$(count "$QUEUE_DLQ_URL")"; [[ "$j" == "0" ]] && { okq=1; break; }; done
+okq=""; zeros=0; for i in $(seq 1 36); do sleep 5; j=$(count "$QUEUE_URL"); (( i % 3 == 0 )) && echo "     $(date +%H:%M:%S) jobs=$j dlq=$(count "$QUEUE_DLQ_URL")"; if [[ "$j" == "0" ]]; then zeros=$((zeros+1)); else zeros=0; fi; [[ "$zeros" -ge 6 ]] && { okq=1; break; }; done   # 집계 지연으로 잠깐 0일 수 있어 30초 연속 0이어야 통과
 sleep 20; d=$(count "$QUEUE_DLQ_URL")
 [[ -n "$okq" && "$d" == "0" ]] && echo "  ✅ process_document가 처리되어 큐에서 삭제됨, DLQ 0건 (Worker가 Processing 엔드포인트로 원본을 읽음)" || { echo "  ❌ 큐 jobs=$(count "$QUEUE_URL") dlq=$d"; rc=1; }
 if [[ -n "$doc" ]]; then   # 시험 서류 정리(웹의 삭제 기능 사용)

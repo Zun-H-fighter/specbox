@@ -33,6 +33,13 @@ verify() {
     [[ "$rows" != *$'\t'[0-9]* ]] && ok "Worker에 공인 IP 없음" || ng "공인 IP가 있는 Worker: $rows"
     ! grep -q . <<<"$(grep -vE "$SUBNET_PROC_PRIVATE_A|$SUBNET_PROC_PRIVATE_B" <<<"$rows")" && ok "Worker는 Processing 서브넷에만 있음" || ng "Processing 밖에 있는 Worker"
   fi
+  # 앱이 실제로 큐를 읽고 있는지: 롱폴링 Worker는 20초마다 수신을 시도하므로 최근 6분 안에 수신/빈 수신 지표가 있어야 한다(인스턴스가 running이어도 앱이 안 떠 있을 수 있다)
+  local s e act; s=$(date -u -d '-6 minutes' +%Y-%m-%dT%H:%M:00); e=$(date -u -d '+1 minutes' +%Y-%m-%dT%H:%M:00); act=0
+  for m in NumberOfEmptyReceives NumberOfMessagesReceived; do
+    v=$(aws cloudwatch get-metric-statistics --namespace AWS/SQS --metric-name $m --dimensions Name=QueueName,Value=specbox-jobs --start-time "$s" --end-time "$e" --period 360 --statistics Sum --query 'sum(Datapoints[].Sum)' --output text 2>/dev/null || echo 0)
+    act=$(python3 -c "print(int(float('${v:-0}'.replace('None','0'))) + $act)")
+  done
+  [[ "$act" -gt 0 ]] && ok "Worker가 큐를 폴링 중 (최근 6분 수신 활동 ${act}회)" || ng "최근 6분 큐 수신 활동 0 — 인스턴스는 떠 있어도 앱이 안 돌고 있을 수 있음(지표 지연이 있으니 3분 뒤 재확인)"
   local nat; nat=$(q aws ec2 describe-route-tables --route-table-ids "$RT_PROC" --query "length(RouteTables[0].Routes[?DestinationCidrBlock=='0.0.0.0/0'])")
   [[ "$nat" == "0" ]] && ok "Processing 라우트에 0.0.0.0/0 없음 (NAT 없음 유지)" || ng "Processing에 기본 경로가 생김"
   (( bad == 0 )) && echo "✅ 모두 통과" || { echo "❌ 실패 항목이 있습니다"; return 1; }
