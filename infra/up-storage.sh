@@ -118,7 +118,7 @@ if is_new "$VPCE_S3_SVC" || is_new "$VPCE_S3_PROC" || ! bucket_exists "$B_ORIG";
   say "+ 엔드포인트·버킷이 만들어진 뒤 적용 예정 (정책이 먼저 걸려 잠기는 일을 막기 위해 순서 고정)"
 else
   policy=$(sed -e "s/__BUCKET__/$B_ORIG/g" -e "s/__PROC_VPCE__/$VPCE_S3_PROC/" -e "s/__SVC_VPCE__/$VPCE_S3_SVC/" "$INFRA_DIR/policies/originals-bucket.json.tmpl")
-  if (( DRY )); then say "+ 정책 적용 예정"; else aws s3api put-bucket-policy --bucket "$B_ORIG" --policy "$policy"; say "+ 정책 적용 (콘솔·CLI에서도 원본을 열 수 없게 됨: 의도된 동작)"; fi
+  if (( DRY )); then say "+ 정책 적용 예정"; else aws s3api put-bucket-policy --bucket "$B_ORIG" --policy "$policy"; say "= 정책을 같은 내용으로 맞춤 (콘솔·CLI에서도 원본을 열 수 없음: 의도된 동작)"; fi
 fi
 
 echo "[4/5] SQS 큐 + DLQ"

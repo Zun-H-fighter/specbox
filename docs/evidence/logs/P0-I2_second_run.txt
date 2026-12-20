@@ -7,7 +7,7 @@
   = S3 Gateway Endpoint specbox-vpce-s3-svc (vpce-063d3c7f88c681d4e) 이미 있음
   = S3 Gateway Endpoint specbox-vpce-s3-proc (vpce-078dbea4e0f9d2f0e) 이미 있음
 [3/5] 원본 버킷 정책 (읽기=Processing 엔드포인트만, 쓰기=Service 엔드포인트만)
-  + 정책 적용 (콘솔·CLI에서도 원본을 열 수 없게 됨: 의도된 동작)
+  = 정책을 같은 내용으로 맞춤 (콘솔·CLI에서도 원본을 열 수 없음: 의도된 동작)
 [4/5] SQS 큐 + DLQ
   = 큐 specbox-jobs-dlq 이미 있음
   = 큐 specbox-jobs 이미 있음
