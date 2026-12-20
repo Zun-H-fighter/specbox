@@ -18,7 +18,7 @@
       </div>
       <div class="rec-main wrap">
         <div class="meta">{{ c.org_name }}{% if c.source == 'sample' %} · 가상 공고{% endif %}</div>
-        <h3><a href="/role-b/postings/{{ c.id }}">{{ c.title }}</a></h3>
+        <h3><a href="/postings/{{ c.id }}">{{ c.title }}</a></h3>
         <div class="chips">
           {% for chip in c.chips %}<span class="chip {{ chip.kind }}">{{ chip.text }}</span>{% endfor %}
         </div>
@@ -27,7 +27,7 @@
         <span class="dday {{ c.dday_level }}">{{ c.dday }}</span>
         <span class="muted small">{{ c.deadline or '' }}</span>
         {% if c.application_id %}<span class="pill dot ready">지원 등록됨</span>{% endif %}
-        <a class="button secondary compact" href="/role-b/postings/{{ c.id }}">상세 보기 <span class="arrow" aria-hidden="true">›</span></a>
+        <a class="button secondary compact" href="/postings/{{ c.id }}">상세 보기 <span class="arrow" aria-hidden="true">›</span></a>
       </div>
     </article>
     {% endfor %}

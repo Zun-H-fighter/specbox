@@ -8,8 +8,9 @@ from fastapi.responses import RedirectResponse
 from app import settings
 from app.auth import LOGIN_PATH, check_same_origin, current_user_id
 from app.codes import NCS, REGIONS
+from app.postings import SOURCE_NOTICE, view as posting_view
 from app.profile import USER_EDU, parse_profile
-from app.recs import build_cards
+from app.recs import build_cards, dday, reason_chips
 from app.role_b import page
 from app.role_b_config import today_kst
 from app.role_b_db import transaction
@@ -40,6 +41,27 @@ def home(request: Request, user_id: int = Depends(current_user_id)):
         cur.execute("SELECT COUNT(*) AS n FROM postings WHERE deadline IS NULL OR deadline >= %s", (today,))
         open_postings = cur.fetchone()["n"]
     return page(request, "recs.html", cards=cards, open_postings=open_postings)
+
+
+@router.get("/postings/{posting_id}")
+def posting_info(posting_id: int, request: Request, user_id: int = Depends(current_user_id)):
+    """공고 상세(정보만). 체크리스트는 지원 건 등록 후 B 화면에서(P0-C5에서 /applications/{id}로 옮김)."""
+    today = today_kst()
+    with transaction() as cur:
+        cur.execute("SELECT * FROM postings WHERE id=%s", (posting_id,))
+        posting = cur.fetchone()
+        if not posting:
+            raise HTTPException(404, "공고를 찾을 수 없습니다.")
+        cur.execute("SELECT score, matched_keywords FROM recommendations WHERE user_id=%s AND posting_id=%s",
+                    (user_id, posting_id))
+        rec = cur.fetchone()
+        cur.execute("SELECT id, status FROM applications WHERE user_id=%s AND posting_id=%s", (user_id, posting_id))
+        application = cur.fetchone()
+    label, level = dday(posting["deadline"], today)
+    return page(request, "posting_info.html", p=posting_view(posting), dday=label, dday_level=level,
+                rec=rec and {"score_pct": round(float(rec["score"]) * 100),
+                             "chips": reason_chips(rec["matched_keywords"])},
+                application=application, source_notice=SOURCE_NOTICE)
 
 
 @router.get("/users")
