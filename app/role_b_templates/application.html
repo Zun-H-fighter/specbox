@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}제출서류 체크리스트 · SpecBox{% endblock %}
+{% block section_name %}제출서류 체크리스트{% endblock %}
+{% macro rule_text(rule) %}{% if rule.issued_within_months is defined %}최근 {{ rule.issued_within_months }}개월 이내 발급{% elif rule.any_of %}{% for option in rule.any_of %}{{ option.test }} {{ option.min }} 이상{% if not loop.last %} 또는 {% endif %}{% endfor %}{% elif rule.any_of_names %}다음 중 하나: {{ rule.any_of_names|join(', ') }}{% elif rule.name %}{{ rule.name }}{% elif rule.text %}{{ rule.text }}{% else %}조건 없음 (해당 서류가 있으면 준비됨){% endif %}{% endmacro %}
+{% block content %}
+<a href="/" class="breadcrumb-back"><span aria-hidden="true">←</span> 추천 목록</a>
+<section class="panel detail-banner">
+  <div class="detail-heading">
+    <div class="detail-company">{{ p.org_name }} {% if p.source == 'sample' %}<span class="pill">가상 공고</span>{% endif %}</div>
+    <h1>{{ p.title }}</h1>
+    <div class="row"><span class="muted small">접수 마감</span><span class="date">{{ p.deadline or '미정' }}</span><span class="dday {{ dday_level }}">{{ dday }}</span>
+      <span class="pill dot {{ 'ready' if application.status=='active' else '' }}">{{ statuses[application.status] }}</span></div>
+    <div class="detail-actions">
+      <a class="button secondary compact" href="/postings/{{ p.id }}">공고 상세</a>
+      {% if source_link %}<a class="button secondary compact" href="{{ source_link }}" target="_blank" rel="noopener noreferrer">원문 공고로 이동 <span aria-hidden="true">↗</span></a>{% endif %}
+      <form class="inline" method="post" action="/role-b/applications/{{ application.id }}/status"><select name="status" aria-label="지원 상태">{% for k,v in statuses.items() %}<option value="{{ k }}" {% if application.status==k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select><button class="secondary compact">상태 저장</button></form>
+    </div>
+  </div>
+</section>
+{% if error %}<div class="panel notice err" role="alert" style="margin-top:16px"><div class="panel-body">{{ error }}</div></div>{% endif %}
+<div class="panel notice guide" style="margin-top:16px"><div class="panel-body"><strong>확인하세요.</strong> {{ guide }}</div></div>
+
+<div class="detail-layout">
+  <section class="panel">
+    <div class="panel-head">
+      <div><h2>제출서류 체크리스트</h2><p>판정 기준일: {{ p.deadline or '오늘' }} · 내 서류 금고와 대조한 결과</p></div>
+      {% if application.status=='active' %}<form method="post" action="/role-b/applications/{{ application.id }}/refresh"><button class="secondary compact">다시 계산</button></form>{% endif %}
+    </div>
+    <div class="progress-band">
+      <div class="row spread"><span class="progress-copy">{% if total %}필수 {{ total }}개 중 {{ done }}개 준비됨{% else %}필수 항목이 없습니다{% endif %}</span><span class="progress-num">{{ pct }}%</span></div>
+      <progress value="{{ done }}" max="{{ total or 1 }}" aria-label="제출서류 준비율"></progress>
+      <p class="small muted" style="margin-top:6px">‘해당자만’과 ‘제외’한 항목은 진행률에 넣지 않습니다.</p>
+    </div>
+    <div class="checklist">
+    {% for item in items %}
+      <article class="check-item {{ 'excluded' if item.state=='excluded' else '' }}">
+        <div class="check-top">
+          <div class="check-info">
+            <span class="check-icon {{ item.state }}" aria-hidden="true">{{ '✓' if item.state=='ready' else ('!' if item.state in ['reissue_needed','retest_needed'] else ('∅' if item.state=='excluded' else '–')) }}</span>
+            <div class="wrap">
+              <h3>{{ item.label }}
+                {% if item.optional %}<span class="pill">해당자만</span>{% endif %}
+                {% if item.origin=='user' %}<span class="pill">직접 추가</span>{% endif %}</h3>
+              <p class="rule-line">{{ rule_text(item.rule) }}</p>
+              {% if item.document_title %}<p class="linked-doc">연결 서류 · {{ item.document_title }}</p>{% endif %}
+              {% if item.evidence %}<details class="evidence"><summary>왜 이 서류가 후보인가요?</summary><blockquote>“{{ item.evidence }}”</blockquote><p class="small muted">공고 글에서 자동으로 뽑은 근거 문장입니다. 틀렸다면 아래 ‘제외’를 누르세요.</p></details>{% endif %}
+            </div>
+          </div>
+          <span class="pill dot {{ item.state }}">{{ states[item.state] }}</span>
+        </div>
+        {% if application.status=='active' %}
+        {% if item.state=='excluded' %}
+        <div class="check-actions"><form class="inline" method="post" action="/applications/{{ application.id }}/items/{{ item.id }}/restore"><button class="secondary compact">다시 포함</button></form></div>
+        {% else %}
+        {% if item.doc_type=='other' %}
+        <div class="check-actions"><form class="inline" method="post" action="/role-b/applications/{{ application.id }}/items/{{ item.id }}"><input type="hidden" name="state" value="{{ 'missing' if item.state=='ready' else 'ready' }}"><button class="secondary compact">{{ '준비 해제' if item.state=='ready' else '직접 체크' }}</button></form></div>
+        {% elif item.state=='missing' %}
+        <div class="check-actions"><a class="button secondary compact" href="/vault">금고에 업로드</a></div>
+        {% elif item.state=='reissue_needed' %}
+        <div class="check-actions"><a class="button secondary compact" href="/vault">새 서류 등록</a><a href="/role-b/notifications">재발급 알림 확인</a>
+          {% if not last_reminder_day or last_reminder_day >= tomorrow %}
+          <form class="inline" method="post" action="/role-b/applications/{{ application.id }}/reissue-reminder">
+            <input name="send_on" type="date" aria-label="재발급 알림 날짜" min="{{ tomorrow }}" {% if last_reminder_day %}max="{{ last_reminder_day }}"{% endif %} required>
+            <button class="secondary compact">재발급 일정 등록</button>
+          </form>{% endif %}
+        </div>
+        {% elif item.state=='retest_needed' %}
+        <div class="check-actions"><a class="button secondary compact" href="/role-b/notifications">재응시 알림 확인</a><a href="https://www.toeic.co.kr/" target="_blank" rel="noopener noreferrer">TOEIC 시험 일정 ↗</a><a href="https://www.opic.or.kr/" target="_blank" rel="noopener noreferrer">OPIc 시험 일정 ↗</a></div>
+        {% endif %}
+        {% if item.editable %}
+        <details class="rule-editor">
+          <summary>내 제출 조건 설정</summary>
+          <form method="post" action="/role-b/applications/{{ application.id }}/items/{{ item.id }}/rule">
+            <p>내 지원 건에만 적용됩니다. 비워 두고 저장하면 초기화됩니다.</p>
+            <div class="form-grid">
+              {% if item.doc_type in cert_types %}
+              <div class="field full"><label for="months-{{ item.id }}">최근 발급 개월 수</label><input name="months" id="months-{{ item.id }}" type="number" min="1" max="120" value="{{ item.rule.get('issued_within_months','') }}" placeholder="예: 3"></div>
+              {% elif item.doc_type=='certificate' %}
+              <div class="field full"><label for="name-{{ item.id }}">필요 자격증</label><input name="rule_name" id="name-{{ item.id }}" maxlength="200" value="{{ item.rule.get('name','') }}" placeholder="예: 정보처리기사"></div>
+              {% elif item.doc_type=='other' %}
+              <div class="field full"><label for="text-{{ item.id }}">필요 서류</label><input name="other_text" id="text-{{ item.id }}" maxlength="200" value="{{ item.rule.get('text','') }}"></div>
+              {% elif item.doc_type in lang_types %}
+              {% for test in exam_types[item.doc_type] %}
+              <div class="field"><label for="{{ test }}-{{ item.id }}">{{ test }} 최소 {{ '등급' if item.doc_type=='english_speaking' else '점수' }}</label><input name="{{ test|lower }}_min" id="{{ test }}-{{ item.id }}" {% if item.doc_type=='english_score' %}type="number" min="0" step="1"{% else %}maxlength="5"{% endif %} value="{{ item.exam_mins.get(test,'') }}"></div>
+              {% endfor %}
+              <p class="full small muted">여러 시험 중 하나 이상을 충족하면 준비 완료입니다.</p>
+              {% endif %}
+            </div><button class="secondary compact" type="submit">조건 저장 및 재계산</button>
+          </form>
+        </details>
+        {% endif %}
+        <div class="check-actions"><form class="inline" method="post" action="/applications/{{ application.id }}/items/{{ item.id }}/exclude" onsubmit="return confirm('이 항목을 체크리스트에서 제외할까요? (다시 포함할 수 있어요)')"><button class="ghost compact" title="공고문에 없는 서류라면 제외하세요">제외</button></form></div>
+        {% endif %}
+        {% endif %}
+      </article>
+    {% else %}<div class="empty"><strong>체크리스트 항목이 없습니다.</strong><p>공고문을 보고 아래에서 필요한 서류를 추가하세요.</p></div>{% endfor %}
+    </div>
+
+    {% if application.status=='active' %}
+    <form class="quick-add" method="post" action="/applications/{{ application.id }}/items">
+      <h2>서류 항목 추가</h2>
+      <p class="small muted">공고문에 있는데 위 목록에 없는 서류를 추가하세요. 자격증·기타는 이름을 꼭 입력해야 합니다.</p>
+      <div class="form-grid">
+        <div class="field"><label for="qa-type">서류 종류</label>
+          <select id="qa-type" name="doc_type">{% for k,v in quick_add.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="qa-label">이름 (자격증·기타)</label><input id="qa-label" name="label" maxlength="200" placeholder="예: 정보처리기사, 경력증명서"></div>
+        <div class="field"><label for="qa-months">발급 후 최대 개월 (졸업·성적증명서, 선택)</label><input id="qa-months" name="months" type="number" min="1" max="120" placeholder="예: 3"></div>
+      </div>
+      <button type="submit" style="margin-top:14px">＋ 추가</button>
+    </form>
+    {% endif %}
+  </section>
+  <aside class="detail-side">
+    <section class="panel side-panel"><h2>준비 상태</h2>
+      {% for k,v in states.items() %}
+      <div class="side-stat"><span class="pill dot {{ k }}">{{ v }}</span><strong>{{ counts.get(k, 0) }}개</strong></div>
+      {% endfor %}
+    </section>
+    <section class="panel side-panel"><div class="row spread" style="margin-bottom:6px"><h2 style="margin:0">알림 예정</h2><a href="/role-b/notifications" class="small">전체 보기 ›</a></div>
+      {% for n in notifications %}
+      <div class="side-notification"><div class="row spread"><h3>{{ notification_kinds[n.kind] }}</h3><span class="pill {{ 'ready' if n.sent_at else '' }}">{{ '발송 완료' if n.sent_at else '예약됨' }}</span></div><p class="meta" style="margin-top:6px">{{ n.send_on }} · 09:00 KST</p></div>
+      {% else %}<p class="muted small" style="padding:12px 0 4px">예약된 알림이 없습니다.</p>{% endfor %}
+    </section>
+    <section class="panel side-panel"><h2>서류 준비</h2><p class="muted small">‘미보유’·‘재발급 필요’ 서류는 금고에 올리면 자동으로 다시 계산됩니다.</p><a class="button secondary" href="/vault" style="width:100%;margin-top:13px">서류 금고로 이동</a></section>
+  </aside>
+</div>
+<p class="source-note">{{ source_notice }}{% if p.source == 'sample' %} · 이 공고는 응답을 가공한 시연용 샘플입니다{% endif %}</p>
+{% endblock %}

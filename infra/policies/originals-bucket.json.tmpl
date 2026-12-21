@@ -1,0 +1,11 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {"Sid": "DenyReadExceptProcessing", "Effect": "Deny", "Principal": "*", "Action": "s3:GetObject",
+     "Resource": "arn:aws:s3:::__BUCKET__/*",
+     "Condition": {"StringNotEquals": {"aws:SourceVpce": "__PROC_VPCE__"}}},
+    {"Sid": "DenyWriteExceptService", "Effect": "Deny", "Principal": "*", "Action": "s3:PutObject",
+     "Resource": "arn:aws:s3:::__BUCKET__/*",
+     "Condition": {"StringNotEquals": {"aws:SourceVpce": "__SVC_VPCE__"}}}
+  ]
+}

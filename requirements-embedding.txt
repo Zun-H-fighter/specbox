@@ -1,0 +1,5 @@
+# P1-A6 임베딩 재순위용(Worker AMI에만 설치). torch는 CPU 전용 빌드를 먼저 따로 설치한다(기본 PyPI torch는 CUDA 포함 약 2GB+):
+#   pip install --index-url https://download.pytorch.org/whl/cpu torch
+#   pip install -r requirements-embedding.txt
+# 로컬/Web에는 필요 없다(EMBEDDING_MODE=off가 기본, 모델은 지연 import).
+sentence-transformers

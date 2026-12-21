@@ -1,0 +1,11 @@
+#!/bin/bash
+# 침해 가정 테스트용 프로브(Worker와 같은 서브넷·보안 그룹·프로파일의 임시 인스턴스). infra/verify.sh가 띄우고 지운다. 비밀값 없음.
+# 자리표시자(언더스코어 두 개로 감싼 이름)는 verify.sh가 채운다.
+export AWS_DEFAULT_REGION=us-east-1
+R=/tmp/probe.txt; : > $R
+echo "curl_example=$(curl -s -m 5 -o /dev/null -w '%{http_code}' https://example.com 2>/dev/null; echo " exit=$?")" >> $R
+echo "s3_get_originals=$(aws s3 cp s3://__ORIGINALS__/_verify/web-upload.txt - 2>&1 | head -c 200 | tr '\n' ' ')" >> $R
+echo "s3_put_originals=$(echo x | aws s3 cp - s3://__ORIGINALS__/_verify/probe-put.txt 2>&1 | head -c 200 | tr '\n' ' ')" >> $R
+echo "sqs_attributes=$(aws sqs get-queue-attributes --queue-url __QUEUE_URL__ --attribute-names QueueArn --query Attributes.QueueArn --output text 2>&1 | head -c 120 | sed 's/[0-9]\{12\}/<account>/g')" >> $R
+aws s3 cp $R s3://__POSTINGS__/verify/probe.txt >/dev/null 2>&1
+sleep 1500     # 웹→프로브 경로 시험(4번)이 끝날 때까지 살아 있는다. verify.sh가 끝나면 종료시킨다.

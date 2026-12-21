@@ -1,0 +1,78 @@
+#!/bin/bash
+# SpecBox Web 인스턴스 부팅 스크립트 (AL2023). infra/up-web.sh가 자리표시자(언더스코어 두 개로 감싼 이름)를 채워 시작 템플릿에 넣는다.
+# 비밀값은 여기 없다: 부팅 때 SSM Parameter Store에서 읽어 /etc/specbox/web.env(권한 600)에만 쓴다. 로그: /var/log/specbox-bootstrap.log
+set -euo pipefail
+exec > >(tee -a /var/log/specbox-bootstrap.log) 2>&1
+# 부팅이 실패하면(예: 랩이 멈춰 인스턴스 역할 자격증명이 무효일 때 S3 403) 인스턴스를 멈춘다 → ASG가 바로 새로 띄운다.
+# (ELB 헬스체크만으로는 유예 시간(300초)이 지나야 교체되어 회복이 느리다. Worker·수집기와 같은 방식.)
+trap 'echo "[bootstrap] 실패(줄 $LINENO) — 인스턴스를 멈춰 ASG가 새로 띄우게 합니다"; sync; shutdown -h now' ERR
+export AWS_DEFAULT_REGION=us-east-1 AWS_REGION=us-east-1
+retry() { local i; for i in 1 2 3 4 5 6; do "$@" && return 0; echo "재시도 $i: $1 $2"; sleep 20; done; return 1; }
+
+retry dnf install -y python3.11 python3.11-pip
+id specbox >/dev/null 2>&1 || useradd --system --home-dir /opt/specbox --shell /sbin/nologin specbox
+mkdir -p /opt/specbox /etc/specbox
+retry aws s3 cp s3://__POSTINGS_BUCKET__/deploy/specbox.tar.gz /tmp/specbox.tar.gz
+tar -xzf /tmp/specbox.tar.gz -C /opt/specbox
+python3.11 -m venv /opt/specbox/venv
+retry /opt/specbox/venv/bin/pip install --no-cache-dir -r /opt/specbox/requirements-role-b.txt
+chown -R specbox:specbox /opt/specbox
+
+ssm_get() { retry aws ssm get-parameter --name "$1" --with-decryption --query Parameter.Value --output text; }
+DB_HOST=$(ssm_get /specbox/db_host)
+DB_PASSWORD=$(ssm_get /specbox/db_password)
+( umask 077
+  cat > /etc/specbox/web.env <<ENV
+DB_HOST=$DB_HOST
+DB_PORT=3306
+DB_USER=specbox
+DB_PASSWORD=$DB_PASSWORD
+DB_NAME=specbox
+STORAGE_MODE=s3
+QUEUE_MODE=sqs
+NOTIFY_MODE=console
+AWS_DEFAULT_REGION=us-east-1
+POSTINGS_BUCKET=__POSTINGS_BUCKET__
+B_S3_BUCKET=__ORIGINALS_BUCKET__
+SQS_QUEUE_URL=__QUEUE_URL__
+B_SQS_QUEUE_URL=__QUEUE_URL__
+B_DOCUMENT_JOB_MODE=sqs
+APP_BASE_URL=__APP_BASE_URL__
+ENV
+)
+unset DB_PASSWORD
+
+# 스키마 적용(없는 테이블만 만든다). RDS가 아직 준비 중이거나 다른 인스턴스와 동시에 만들다 실패하면 15초 뒤 다시 한다.
+cat > /etc/systemd/system/specbox-schema.service <<'UNIT'
+[Unit]
+Description=SpecBox schema apply
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+User=specbox
+WorkingDirectory=/opt/specbox
+EnvironmentFile=/etc/specbox/web.env
+ExecStart=/opt/specbox/venv/bin/python -m scripts.apply_schema
+Restart=on-failure
+RestartSec=15
+RemainAfterExit=yes
+UNIT
+cat > /etc/systemd/system/specbox-web.service <<'UNIT'
+[Unit]
+Description=SpecBox web (uvicorn)
+After=specbox-schema.service
+Requires=specbox-schema.service
+[Service]
+User=specbox
+WorkingDirectory=/opt/specbox
+EnvironmentFile=/etc/specbox/web.env
+ExecStart=/opt/specbox/venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
+Restart=always
+RestartSec=5
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now specbox-web
+echo "[bootstrap] 완료"

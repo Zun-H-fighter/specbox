@@ -1,15 +1,33 @@
-from fastapi import FastAPI
+import logging
 
+from fastapi import FastAPI
+from fastapi.responses import JSONResponse
+
+from app.db import get_conn
+
+from app.role_b import router as role_b_router   # B 담당: 서류 금고·체크리스트·알림 (/role-b/*)
+from app.web import router as web_router         # 사용자 선택·프로필·추천·공고 상세
+from app.web_apps import router as apps_router   # 지원 건 체크리스트 (/applications/{id})
+
+log = logging.getLogger(__name__)
 app = FastAPI(title="specbox")
+app.include_router(role_b_router)
+app.include_router(web_router)
+app.include_router(apps_router)
 
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
-
-# TODO 1: .env 설정 읽기 (python-dotenv) — DB 접속 정보, STORAGE_MODE
-# TODO 2: DB 연결 함수 (pymysql) — 요청마다 커넥션을 열고 닫는 방식부터
-# TODO 3: GET /  — 추천 공고 목록 화면 (Jinja2 템플릿)  [A]
-# TODO 4: GET /postings/{id} — 공고 상세 + 체크리스트
-#          * "채용정보 제공사이트로 이동" 버튼, 고용24 출처 문구 필수
-# TODO 5: GET/POST /vault — 서류 금고 목록·업로드  [B]
+    """ALB 헬스체크용. DB에 SELECT 1이 되어야 정상(200), 안 되면 503 — 대상 그룹이 이 인스턴스를 빼도록."""
+    try:
+        conn = get_conn(connect_timeout=2)        # 헬스체크 제한 시간 안에 끝나도록 짧게
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1 AS ok")
+                cur.fetchone()
+        finally:
+            conn.close()
+    except Exception:                             # noqa: BLE001  원인 문구는 응답에 싣지 않는다(내부 정보)
+        log.exception("health: DB 확인 실패")
+        return JSONResponse({"status": "unhealthy", "db": "down"}, status_code=503)
+    return {"status": "ok", "db": "ok"}

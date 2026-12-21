@@ -1,0 +1,12 @@
+현재: AES256	None
+전환 후: aws:kms	None
+== 1) Web(Service 엔드포인트)에서 업로드
+aws:kms	arn:aws:kms:us-east-1:<account>:key/9c8ccf8b-3cf9-4076-bd98-8ec6d2392f25
+== 2) 객체 암호화 표시(head-object)
+
+aws: [ERROR]: An error occurred (403) when calling the HeadObject operation: Forbidden
+== 3) e2e: Web 업로드 → Worker(Processing 엔드포인트)가 읽고 처리
+✅ e2e 통과
+== 4) 침해 가정 테스트 재실행(프로브가 KMS 객체를 읽는지 포함)
+✅ verify 7/7
+✅ 원본 버킷은 SSE-KMS(aws/s3)로 유지: aws:kms	None

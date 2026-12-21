@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}{{ p.title }} · SpecBox{% endblock %}
+{% block section_name %}공고 상세{% endblock %}
+{% block content %}
+<a href="/" class="breadcrumb-back"><span aria-hidden="true">←</span> 추천 목록</a>
+<section class="panel detail-banner">
+  <div class="detail-heading">
+    <div class="detail-company">{{ p.org_name }} {% if p.source == 'sample' %}<span class="pill">가상 공고</span>{% endif %}</div>
+    <h1>{{ p.title }}</h1>
+    <div class="row">
+      <span class="muted small">접수 마감</span><span class="date">{{ p.deadline or '미정' }}</span>
+      <span class="dday {{ dday_level }}">{{ dday }}</span>
+      {% if rec %}<span class="pill dot ready">내 추천 점수 {{ rec.score_pct }}점</span>{% endif %}
+      {% if application %}<span class="pill dot ready">지원 등록됨</span>{% endif %}
+    </div>
+    {% if rec and rec.chips %}<div class="chips" style="margin-top:12px">{% for chip in rec.chips %}<span class="chip {{ chip.kind }}">{{ chip.text }}</span>{% endfor %}</div>{% endif %}
+    <div class="detail-actions">
+      {% if p.source_link %}<a class="button" href="{{ p.source_link }}" target="_blank" rel="noopener noreferrer">원문 공고로 이동 <span aria-hidden="true">↗</span></a>{% else %}<span class="muted small">원문 링크 정보가 없습니다.</span>{% endif %}
+      {% set notice = p.file_groups|selectattr('type', 'equalto', 'A')|list %}
+      {% if notice %}{% for f in notice[0].files %}<a class="button secondary" href="{{ f.url }}" target="_blank" rel="noopener noreferrer">공고문 받기 <span aria-hidden="true">↓</span></a>{% endfor %}
+      {% else %}<span class="muted small">받을 수 있는 공고문 첨부가 없습니다(원문 공고에서 확인).</span>{% endif %}
+      {% if application %}<a class="button secondary" href="/role-b/postings/{{ p.id }}">제출서류 체크리스트 보기 ›</a>
+      {% else %}<form class="inline" method="post" action="/role-b/postings/{{ p.id }}/apply"><button>＋ 지원 건으로 등록</button></form>{% endif %}
+    </div>
+  </div>
+</section>
+
+<div class="info-grid">
+  <section class="panel">
+    <div class="panel-head"><div><h2>공고 정보</h2></div></div>
+    <dl class="kv panel-body">
+      <dt>접수 기간</dt><dd>{{ p.opened_on or '미정' }} ~ {{ p.deadline or '미정' }}</dd>
+      <dt>모집 인원</dt><dd>{{ p.headcount if p.headcount is not none else '미정' }}</dd>
+      <dt>직무 분야(NCS)</dt><dd>{{ p.ncs_list|join(', ') or '–' }}</dd>
+      <dt>근무 지역</dt><dd>{{ p.region_list|join(', ') or '–' }}</dd>
+      <dt>학력 조건</dt><dd>{{ p.edu_list|join(', ') or '–' }}</dd>
+    </dl>
+  </section>
+  <section class="panel">
+    <div class="panel-head"><div><h2>핵심 키워드</h2><p>응시자격·직무에서 뽑은 키워드</p></div></div>
+    <div class="panel-body">
+      {% if p.keywords %}<div class="chips">{% for k in p.keywords %}<span class="chip">{{ k }}</span>{% endfor %}</div>
+      {% else %}<p class="muted small">뽑힌 키워드가 없습니다.</p>{% endif %}
+    </div>
+  </section>
+</div>
+
+<section class="panel section-gap">
+  <div class="panel-head"><div><h2>제출서류 후보</h2><p>응시자격·전형방법 글에서 <strong>자동으로 뽑은 후보</strong>입니다. 공고 API에는 제출서류 전용 항목이 없어서, 실제 제출서류는 공고문을 기준으로 확인하세요.</p></div></div>
+  <div class="panel-body">
+    {% if p.required_docs %}
+    <ul class="doc-candidates">
+      {% for d in p.required_docs %}
+      <li><strong>{{ d.label }}</strong>{% if d.optional %} <span class="pill">해당자만</span>{% endif %}
+        {% if d.evidence %}<div class="muted small wrap">근거: “{{ d.evidence }}”</div>{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="muted small">글에서 뽑힌 제출서류 후보가 없습니다. 공고문을 보고 지원 건 등록 후 직접 추가할 수 있어요.</p>{% endif %}
+  </div>
+</section>
+
+{% for title, text in [('응시자격', p.qualification_raw), ('우대사항 (사회형평 가점 대상 등)', p.preference_raw), ('전형 방법', p.process_raw)] %}
+{% if text %}
+<details class="panel section-gap raw">
+  <summary><h2>{{ title }}</h2><span class="muted small">원문 펼치기</span></summary>
+  <div class="panel-body"><div class="rawtext">{{ text }}</div></div>
+</details>
+{% endif %}
+{% endfor %}
+
+{% if p.file_groups|length > 1 or (p.file_groups and p.file_groups[0].type != 'A') %}
+<section class="panel section-gap">
+  <div class="panel-head"><div><h2>그 밖의 첨부파일</h2></div></div>
+  <div class="panel-body">
+    {% for g in p.file_groups %}{% if g.type != 'A' %}
+    <p class="small"><strong>{{ g.label }}</strong></p>
+    <ul class="doc-candidates">{% for f in g.files %}<li><a href="{{ f.url }}" target="_blank" rel="noopener noreferrer">{{ f.name }}</a></li>{% endfor %}</ul>
+    {% endif %}{% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<p class="source-note">{{ source_notice }}{% if p.source == 'sample' %} · 이 공고는 응답을 가공한 시연용 샘플입니다(마감일 변경){% endif %}</p>
+{% endblock %}

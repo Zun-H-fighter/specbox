@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}추천 공고 · SpecBox{% endblock %}
+{% block section_name %}추천 공고{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1 class="page-title">추천 공고</h1><p class="subtitle">프로필과 맞는 순서로 보여 드려요. 점수 아래 표시는 추천한 이유입니다.</p></div>
+  <a class="button secondary" href="/profile">프로필 수정</a>
+</div>
+{% if cards %}
+<section class="panel">
+  <div class="panel-head"><div><h2>맞춤 공고</h2><p>마감 전 공고 {{ open_postings }}건 중 상위 {{ cards|length }}건</p></div></div>
+  <div class="rec-list">
+    {% for c in cards %}
+    <article class="rec-row">
+      <div class="rec-score" aria-label="추천 점수 {{ c.score_pct }}점">
+        <strong>{{ c.score_pct }}</strong><small>점</small>
+        <div class="score-bar"><i style="width:{{ c.score_pct }}%"></i></div>
+      </div>
+      <div class="rec-main wrap">
+        <div class="meta">{{ c.org_name }}{% if c.source == 'sample' %} · 가상 공고{% endif %}</div>
+        <h3><a href="/postings/{{ c.id }}">{{ c.title }}</a></h3>
+        <div class="chips">
+          {% for chip in c.chips %}<span class="chip {{ chip.kind }}">{{ chip.text }}</span>{% endfor %}
+        </div>
+      </div>
+      <div class="rec-side">
+        <span class="dday {{ c.dday_level }}">{{ c.dday }}</span>
+        <span class="muted small">{{ c.deadline or '' }}</span>
+        {% if c.application_id %}<span class="pill dot ready">지원 등록됨</span>{% endif %}
+        <a class="button secondary compact" href="/postings/{{ c.id }}">상세 보기 <span class="arrow" aria-hidden="true">›</span></a>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% else %}
+<div class="panel"><div class="empty">
+  <div class="empty-mark" aria-hidden="true">▦</div>
+  {% if open_postings %}
+  <strong>아직 추천이 계산되지 않았어요.</strong>
+  <p>마감 전 공고 {{ open_postings }}건이 있습니다. 프로필을 저장하면 추천이 계산돼요.</p>
+  <a class="button" href="/profile">프로필 저장하러 가기</a>
+  {% else %}
+  <strong>마감 전 공고가 없습니다.</strong>
+  <p>공고를 수집하거나 <code>python -m scripts.seed</code>로 샘플을 넣어 주세요.</p>
+  {% endif %}
+</div></div>
+{% endif %}
+{% endblock %}

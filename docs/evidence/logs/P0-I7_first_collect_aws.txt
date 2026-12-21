@@ -1,0 +1,17 @@
+# AWS 수집기 첫 실제 수집 (2026-12-21 18:00 KST) — 키는 SSM SecureString, 로그의 serviceKey는 ***로 가림
+수집기(Service private, DB 접근 권한 없음) → S3 원문 → SQS → Worker(Processing, DB 저장) → 추천 재계산
+
+[collector] list_calls=1 detail_calls=3 new=3 elapsed=4.3s
+
+S3 postings 버킷 raw/2026-12-21/
+  list.json (14183 B), 307853.json (5935 B), 308007.json (11838 B), 308236.json (5511 B)
+
+큐: jobs=0, dlq=0 (Worker가 ingest_postings → recommend_batch 처리 완료)
+
+DB postings: alio 3건(이번 수집) + sample 2건
+  id5 국악방송 직원 채용 공고 (마감 2026-12-21)
+  id4 (재)우체국금융개발원 2027년 1차 공개채용 공고 (마감 2026-12-24)
+  id3 한국교육과정평가원 2027년 제1차 전문원 및 사무원(4급) (마감 2027-01-05)
+추천(실제 공고 기준, 임베딩 on): 사용자1 id3 0.4394 / id5 0.3698 / id4 0.2829, 사용자2 id3 0.4990 / id4 0.4644 / id5 0.2170
+
+# 첫 시도(앞선 키)는 403 SERVICE_KEY_IS_NOT_REGISTERED_ERROR — 가짜 키로 로컬·수집기에서 같은 응답을 확인해 네트워크 차단이 아닌 키 문제로 판정, 키 재입력 후 성공

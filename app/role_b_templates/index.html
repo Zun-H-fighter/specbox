@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}지원 관리 · SpecBox{% endblock %}
+{% block section_name %}지원 관리{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1 class="page-title">지원 관리</h1><p class="subtitle">공고를 선택하고 제출서류의 준비 상태를 확인하세요.</p></div>
+  <a class="button" href="/vault"><span aria-hidden="true">＋</span> 서류 등록</a>
+</div>
+<div class="stats">
+  <div class="panel stat-card primary"><div class="stat-top"><span class="stat-label">진행 중인 지원</span><span class="stat-glyph" aria-hidden="true">↗</span></div><div class="stat-value">{{ active_count }}<small>건</small></div></div>
+  <div class="panel stat-card"><div class="stat-top"><span class="stat-label">등록된 서류</span><span class="stat-glyph" aria-hidden="true">▤</span></div><div class="stat-value">{{ document_count }}<small>개</small></div></div>
+  <div class="panel stat-card"><div class="stat-top"><span class="stat-label">조회된 공고</span><span class="stat-glyph" aria-hidden="true">▦</span></div><div class="stat-value">{{ postings|length }}<small>건</small></div></div>
+</div>
+<section class="panel" data-filter-group>
+  <div class="panel-head"><div><h2>채용 공고</h2><p>지원 준비용 공고 목록 · {{ postings|length }}건</p></div></div>
+  <div class="toolbar">
+    <div class="filter-tabs" aria-label="지원 등록 여부">
+      <button type="button" class="filter-button" data-filter-value="all" aria-pressed="true">전체</button>
+      <button type="button" class="filter-button" data-filter-value="registered" aria-pressed="false">등록됨</button>
+      <button type="button" class="filter-button" data-filter-value="unregistered" aria-pressed="false">미등록</button>
+    </div>
+    <div class="search"><input data-search-input type="search" placeholder="공고명, 기업명 검색" aria-label="공고 검색"></div>
+  </div>
+  {% if postings %}
+  <div class="table">
+    <div class="table-head job-columns"><span>채용 공고</span><span>마감일</span><span>지원 등록</span><span>관리</span></div>
+    {% for p in postings %}
+    <article class="job-row job-columns" data-filter-row data-status="{{ 'registered' if p.application_id else 'unregistered' }}" data-search="{{ p.company or '' }} {{ p.title or '' }}">
+      <div class="identity"><div class="company-mark" aria-hidden="true">{{ (p.company or p.title or 'S')[:1] }}</div><div class="wrap"><div class="meta">{{ p.company }}{% if p.source=='sample' %} · 가상 공고{% endif %}</div><h3>{{ p.title }}</h3></div></div>
+      <div class="date">{{ p.deadline or '미정' }}</div>
+      <div class="job-status"><span class="pill dot {{ 'ready' if p.application_id else '' }}">{{ '등록 완료' if p.application_id else '미등록' }}</span></div>
+      <div class="job-action"><a class="button secondary compact" href="/role-b/postings/{{ p.id }}">상세 보기 <span class="arrow" aria-hidden="true">›</span></a></div>
+    </article>
+    {% endfor %}
+  </div>
+  <div class="empty" data-filter-empty hidden><div class="empty-mark" aria-hidden="true">⌕</div><strong>일치하는 공고가 없어요</strong><p>검색어나 등록 상태 필터를 바꿔 보세요.</p></div>
+  {% else %}
+  <div class="empty"><div class="empty-mark" aria-hidden="true">▦</div><strong>등록된 공고가 없습니다.</strong><p>샘플 초기화 명령을 실행하거나 수집된 공고를 확인하세요.</p></div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,68 @@
+== 네트워크 생성 (리전 us-east-1, 프로필 specbox)
+[1/7] VPC
+  = VPC specbox-svc-vpc (vpc-07b0050fe70991ff4) 이미 있음
+  = VPC specbox-proc-vpc (vpc-0f3f84d6b16f09d9e) 이미 있음
+  = VPC specbox-data-vpc (vpc-0e4c870546413d172) 이미 있음
+[2/7] 서브넷
+  = 서브넷 specbox-svc-public-a (subnet-0fcfc9567a146fe05) 이미 있음
+  = 서브넷 specbox-svc-public-b (subnet-044a225807ba08d2b) 이미 있음
+  = 서브넷 specbox-svc-private-a (subnet-08ba3fa009d818f6d) 이미 있음
+  = 서브넷 specbox-svc-private-b (subnet-0c398e621f004e9dd) 이미 있음
+  = 서브넷 specbox-proc-private-a (subnet-0ac6b6f56f8a9ae17) 이미 있음
+  = 서브넷 specbox-proc-private-b (subnet-088f6d3fe6ea3628f) 이미 있음
+  = 서브넷 specbox-data-db-a (subnet-0aa8946247b81ed27) 이미 있음
+  = 서브넷 specbox-data-db-b (subnet-0d97922b2a24c321f) 이미 있음
+[3/7] 인터넷 게이트웨이 (Service VPC만)
+  = IGW specbox-igw (igw-0488a4440b1966429) 이미 있음
+[4/7] 라우트 테이블과 서브넷 연결
+  = 라우트 테이블 specbox-rt-svc-public (rtb-0a3f3cce82727644a) 이미 있음
+  = 라우트 테이블 specbox-rt-svc-private (rtb-0b0ed6af5a0ac30f7) 이미 있음
+  = 라우트 테이블 specbox-rt-proc (rtb-0819637f0d8d614a9) 이미 있음
+  = 라우트 테이블 specbox-rt-data (rtb-037d0f46a6226b7ee) 이미 있음
+  = 연결 rt-svc-public → svc-public-a 이미 있음
+  = 연결 rt-svc-public → svc-public-b 이미 있음
+  = 연결 rt-svc-private → svc-private-a 이미 있음
+  = 연결 rt-svc-private → svc-private-b 이미 있음
+  = 연결 rt-proc → proc-private-a 이미 있음
+  = 연결 rt-proc → proc-private-b 이미 있음
+  = 연결 rt-data → data-db-a 이미 있음
+  = 연결 rt-data → data-db-b 이미 있음
+[5/7] VPC Peering 2개 (Service–Data, Processing–Data. 전이되지 않으므로 Service↔Processing 경로는 없다)
+  = Peering specbox-pcx-svc-data (pcx-09784775ad8a23f91) 이미 있음
+  = Peering specbox-pcx-proc-data (pcx-0e5b122d872e71c5f) 이미 있음
+[6/7] 경로 (rt-proc·rt-data에는 0.0.0.0/0을 넣지 않는다. rt-svc-private의 NAT 경로는 up-nat.sh)
+  = 경로 rt-svc-public → IGW (0.0.0.0/0) 이미 있음
+  = 경로 rt-svc-private → pcx-svc-data (10.30.0.0/16) 이미 있음
+  = 경로 rt-proc → pcx-proc-data (10.30.0.0/16) 이미 있음
+  = 경로 rt-data → pcx-svc-data (10.10.0.0/16) 이미 있음
+  = 경로 rt-data → pcx-proc-data (10.20.0.0/16) 이미 있음
+[7/7] 보안 그룹 6개
+  = 보안 그룹 specbox-sg-alb (sg-02ee3c4c89fe52f91) 이미 있음
+  = 보안 그룹 specbox-sg-web (sg-03793c37e354fc221) 이미 있음
+  = 보안 그룹 specbox-sg-collector (sg-0ea685c3f56ab5907) 이미 있음
+  = 보안 그룹 specbox-sg-worker (sg-043eaeaba411ca810) 이미 있음
+  = 보안 그룹 specbox-sg-endpoint (sg-00ffa628038de66e8) 이미 있음
+  = 보안 그룹 specbox-sg-rds (sg-0a90d5ecfbbfa8f23) 이미 있음
+    = 규칙 sg-alb 80 ← 0.0.0.0/0 이미 있음
+    = 규칙 sg-web 8000 ← sg-alb 이미 있음
+    = 규칙 sg-endpoint 443 ← 10.20/16 이미 있음
+    = 규칙 sg-rds 3306 ← sg-web (Peering 경유) 이미 있음
+    = 규칙 sg-rds 3306 ← sg-worker (Peering 경유) 이미 있음
+
+== 설계 점검
+  ✅ VPC specbox-svc-vpc 10.10.0.0/16
+  ✅ VPC specbox-proc-vpc 10.20.0.0/16
+  ✅ VPC specbox-data-vpc 10.30.0.0/16
+  ✅ 서브넷 8개
+  ✅ Peering specbox-pcx-svc-data active
+  ✅ Peering specbox-pcx-proc-data active
+  ✅ specbox-rt-proc 에 0.0.0.0/0 없음 (인터넷 경로 없음)
+  ✅ specbox-rt-data 에 0.0.0.0/0 없음 (인터넷 경로 없음)
+  ✅ specbox-rt-svc-public 에 Processing(10.20/16) 경로 없음
+  ✅ specbox-rt-svc-private 에 Processing(10.20/16) 경로 없음
+  ✅ specbox-rt-proc 에 Service(10.10/16) 경로 없음
+  ✅ sg-rds 3306 허용: sg-web, sg-worker
+  ✅ sg-rds에 sg-collector 없음
+  ✅ specbox-sg-collector 인바운드 규칙 없음
+  ✅ specbox-sg-worker 인바운드 규칙 없음
+✅ 모두 통과

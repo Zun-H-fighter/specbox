@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}알림 · SpecBox{% endblock %}
+{% block section_name %}알림{% endblock %}
+{% block content %}
+{% set total=rows|length %}
+{% set pending=rows|rejectattr('sent_at')|list|length %}
+<div class="page-head"><div><h1 class="page-title">알림</h1><p class="subtitle">마감일과 재발급·재응시 일정의 발송 상태를 확인하세요.</p></div></div>
+<div class="stats">
+  <div class="panel stat-card primary"><div class="stat-top"><span class="stat-label">예약된 알림</span><span class="stat-glyph" aria-hidden="true">◷</span></div><div class="stat-value">{{ pending }}<small>건</small></div></div>
+  <div class="panel stat-card"><div class="stat-top"><span class="stat-label">발송 완료</span><span class="stat-glyph" aria-hidden="true">✓</span></div><div class="stat-value">{{ total - pending }}<small>건</small></div></div>
+  <div class="panel stat-card"><div class="stat-top"><span class="stat-label">전체 알림</span><span class="stat-glyph" aria-hidden="true">▤</span></div><div class="stat-value">{{ total }}<small>건</small></div></div>
+</div>
+<section class="panel" data-filter-group>
+  <div class="panel-head"><div><h2>예정 및 발송 기록</h2><p>모든 예약 시간은 한국 표준시(KST) 기준입니다.</p></div></div>
+  <div class="toolbar">
+    <div class="filter-tabs" aria-label="알림 상태">
+      <button type="button" class="filter-button" data-filter-value="all" aria-pressed="true">전체</button><button type="button" class="filter-button" data-filter-value="pending" aria-pressed="false">예약됨</button><button type="button" class="filter-button" data-filter-value="sent" aria-pressed="false">발송 완료</button>
+    </div>
+    <div class="search"><input type="search" data-search-input aria-label="알림 검색" placeholder="알림명, 공고명 검색"></div>
+  </div>
+  {% if rows %}
+  <div class="notice-list">
+    {% for n in rows %}
+    <article class="notice-row" data-filter-row data-status="{{ 'sent' if n.sent_at else 'pending' }}" data-search="{{ notification_kinds[n.kind] }} {{ n.company }} {{ n.title }}">
+      <div class="date-block"><small>{{ n.send_on.month }}월</small><strong>{{ n.send_on.day }}</strong></div>
+      <div class="wrap"><h3>{{ notification_kinds[n.kind] }}</h3><a href="/role-b/postings/{{ n.posting_id }}">{{ n.company }} · {{ n.title }} <span aria-hidden="true">›</span></a><p class="meta">예약 {{ n.send_on }} · 09:00 KST{% if n.sent_at %}　 발송 {{ kst(n.sent_at) }}{% endif %}</p></div>
+      <span class="pill dot {{ 'ready' if n.sent_at else '' }}">{{ '발송 완료' if n.sent_at else '예약됨' }}</span>
+    </article>
+    {% endfor %}
+  </div>
+  <div class="empty" data-filter-empty hidden><div class="empty-mark" aria-hidden="true">⌕</div><strong>일치하는 알림이 없어요</strong><p>다른 검색어나 상태를 선택해 주세요.</p></div>
+  {% else %}
+  <div class="empty"><div class="empty-mark" aria-hidden="true">◷</div><strong>아직 예약된 알림이 없습니다.</strong><p>지원 건을 등록하면 마감일에 맞춰 알림이 자동 예약됩니다.</p><a class="button secondary compact" href="/role-b" style="margin-top:16px">지원 관리로 이동</a></div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,25 @@
+== 정리 시작 05:32:38 
+[1/5] Web ASG 0, ALB 삭제
+  - ASG 0/0 (EC2 종료 진행)
+  - ALB 삭제 요청
+✅ 끝 (NAT도 안 쓰면 bash infra/down-nat.sh)
+[2/5] Worker ASG 0
+  - Worker ASG 0/0
+✅ 끝. 다시 켜기: aws autoscaling update-auto-scaling-group --auto-scaling-group-name specbox-worker-asg --min-size 1 --desired-capacity 1 (AWS_PROFILE=specbox)
+[3/5] 수집기 ASG 0
+  - 수집기 ASG 0/0
+[4/5] Interface Endpoint(SQS·SSM) 삭제
+  - specbox-vpce-sqs-proc (vpce-095f6a5d7e5ad1959) 삭제 요청
+  - specbox-vpce-ssm-proc (vpce-0861efb31a9da5352) 삭제 요청
+✅ 정리됨(삭제 완료까지 몇 분 걸릴 수 있음)
+[5/5] 인스턴스 종료를 기다린 뒤 NAT 삭제, RDS 중지
+  남은 인스턴스 0대
+  - 기본 경로 삭제
+  - NAT 삭제 요청, 삭제 완료 대기 중…
+  - Elastic IP 해제
+✅ NAT 관련 리소스 정리됨
+  - 중지 요청
+✅ 끝
+== 정리 끝 05:39:27. 남는 비용: S3·EBS 스냅샷(AMI)·중지된 RDS 저장 공간. 복원: bash infra/up.sh
+   (RDS는 중지 7일 뒤 자동으로 다시 시작되니 오래 쉴 때는 다시 확인)
+exit=0

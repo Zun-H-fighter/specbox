@@ -1,0 +1,21 @@
+== 수집기 생성
+[1/2] 시작 템플릿 specbox-collector-lt
+  + 생성
+[2/2] Auto Scaling 그룹 specbox-collector-asg (1/1/1, svc-private-a·b)
+  + 생성
+인스턴스 running·SSM Online 대기(최대 10분)…
+
+== 설계 점검
+  ✅ 수집기 인스턴스 running
+  ✅ 공인 IP 없음
+  ✅ 보안 그룹은 sg-collector 하나뿐
+  ✅ sg-rds 허용 목록에 sg-collector 없음
+  ✅ 타이머 enabled·active
+  ✅ 환경 파일에 DB_* 없음
+     NEXT                        LEFT     LAST PASSED UNIT                    ACTIVATES
+     Sun 2026-12-20 23:30:00 UTC 11h left -    -      specbox-collector.timer specbox-collector.service
+  ⚠ SSM /specbox/data_go_kr_key 없음 — 수집은 키를 넣어야 동작: bash infra/put-api-key.sh
+✅ 모두 통과
+exit=0
+
+[exited with code 0]

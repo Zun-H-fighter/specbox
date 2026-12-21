@@ -1,0 +1,91 @@
+#!/bin/bash
+# SpecBox 수집기 인스턴스(Service private, NAT 사용). DB 접근 권한이 없는 것이 설계: 환경 파일에 DB_* 를 넣지 않는다(sg-rds에도 sg-collector가 없다).
+# API 키는 디스크에 쓰지 않는다: 실행할 때마다 SSM에서 읽어 프로세스 환경변수로만 쓴다(키를 나중에 넣어도 재부팅이 필요 없다).
+# 자리표시자(언더스코어 두 개로 감싼 이름)는 infra/up-collector.sh가 채운다.
+set -euo pipefail
+exec > >(tee -a /var/log/specbox-bootstrap.log) 2>&1
+# 부팅이 실패하면(예: 랩이 멈춰 인스턴스 역할 자격증명이 무효일 때 S3 403) 인스턴스를 멈춘다 → ASG가 비정상으로 보고 새로 띄운다.
+# (이 인스턴스는 ELB 헬스체크가 없어서, 앱이 안 떠도 "정상"으로 남아 조용히 실패하는 일이 있었다.)
+trap 'echo "[bootstrap] 실패(줄 $LINENO) — 인스턴스를 멈춰 ASG가 새로 띄우게 합니다"; sync; shutdown -h now' ERR
+export AWS_DEFAULT_REGION=us-east-1 AWS_REGION=us-east-1
+retry() { local i; for i in 1 2 3 4 5 6; do "$@" && return 0; echo "재시도 $i: $1 $2"; sleep 20; done; return 1; }
+
+retry dnf install -y python3.11 python3.11-pip
+id specbox >/dev/null 2>&1 || useradd --system --home-dir /opt/specbox --shell /sbin/nologin specbox
+mkdir -p /opt/specbox /etc/specbox
+retry aws s3 cp s3://__POSTINGS_BUCKET__/deploy/specbox.tar.gz /tmp/specbox.tar.gz
+tar -xzf /tmp/specbox.tar.gz -C /opt/specbox
+python3.11 -m venv /opt/specbox-venv
+retry /opt/specbox-venv/bin/pip install --no-cache-dir -r /opt/specbox/requirements.txt
+chown -R specbox:specbox /opt/specbox
+
+cat > /etc/specbox/collector.env <<'ENV'
+STORAGE_MODE=s3
+QUEUE_MODE=sqs
+AWS_DEFAULT_REGION=us-east-1
+POSTINGS_BUCKET=__POSTINGS_BUCKET__
+SQS_QUEUE_URL=__QUEUE_URL__
+ENV
+cat > /usr/local/bin/specbox-run-collector <<'RUN'
+#!/bin/bash
+set -euo pipefail
+export AWS_DEFAULT_REGION=us-east-1
+export DATA_GO_KR_KEY=$(aws ssm get-parameter --name /specbox/data_go_kr_key --with-decryption --query Parameter.Value --output text)
+cd /opt/specbox
+exec /opt/specbox-venv/bin/python -m collector.fetch
+RUN
+chmod 755 /usr/local/bin/specbox-run-collector
+cat > /etc/systemd/system/specbox-collector.service <<'UNIT'
+[Unit]
+Description=SpecBox collector (공공데이터포털 → S3 → SQS)
+After=network-online.target
+[Service]
+Type=oneshot
+User=specbox
+WorkingDirectory=/opt/specbox
+EnvironmentFile=/etc/specbox/collector.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/local/bin/specbox-run-collector
+UNIT
+cat > /etc/systemd/system/specbox-collector.timer <<'UNIT'
+[Unit]
+Description=SpecBox collector daily 08:30 KST (= 23:30 UTC)
+[Timer]
+OnCalendar=*-*-* 23:30:00 UTC
+Persistent=true
+[Install]
+WantedBy=timers.target
+UNIT
+# 매일 09:00 KST(= 00:00 UTC)에 send_notifications 작업을 큐에 넣는다. 수집기는 DB 권한이 없으므로 큐에 넣기만 하고 발송은 Worker가 한다.
+cat > /usr/local/bin/specbox-enqueue-notify <<'RUN'
+#!/bin/bash
+set -euo pipefail
+cd /opt/specbox
+exec /opt/specbox-venv/bin/python -c "from common.jobs_queue import send_job; send_job('send_notifications', {}); print('[notify] send_notifications 작업을 큐에 넣음')"
+RUN
+chmod 755 /usr/local/bin/specbox-enqueue-notify
+cat > /etc/systemd/system/specbox-notify.service <<'UNIT'
+[Unit]
+Description=SpecBox enqueue send_notifications
+After=network-online.target
+[Service]
+Type=oneshot
+User=specbox
+WorkingDirectory=/opt/specbox
+EnvironmentFile=/etc/specbox/collector.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/local/bin/specbox-enqueue-notify
+UNIT
+cat > /etc/systemd/system/specbox-notify.timer <<'UNIT'
+[Unit]
+Description=SpecBox notification dispatch daily 09:00 KST (= 00:00 UTC)
+[Timer]
+OnCalendar=*-*-* 00:00:00 UTC
+Persistent=true
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now specbox-collector.timer
+systemctl enable --now specbox-notify.timer
+echo "[bootstrap] 완료"

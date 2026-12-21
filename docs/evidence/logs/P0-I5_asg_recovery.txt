@@ -1,0 +1,9 @@
+20:36:34 시작: healthy=2, 종료 대상 i-0a3cf242aa3b487aa
+20:36:36 종료 요청
+20:36:39 /health=200 healthy=2 asg_instances=3
+20:37:31 /health=200 healthy=1 asg_instances=3
+20:38:17 /health=200 healthy=1 asg_instances=4
+20:39:04 /health=200 healthy=1 asg_instances=4
+20:39:51 /health=200 healthy=2 asg_instances=4
+20:39:51 응답 25회 중 200이 아닌 것 1회, 복구=1
+✅ 인스턴스 1대 종료 후에도 응답 유지·ASG가 복구함

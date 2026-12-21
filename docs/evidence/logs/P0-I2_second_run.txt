@@ -1,0 +1,27 @@
+== 저장소·큐 생성 (리전 us-east-1)
+[1/5] S3 버킷 3개 (퍼블릭 차단, SSE-S3)
+  = 버킷 specbox-originals-7101c010 이미 있음
+  = 버킷 specbox-postings-7101c010 이미 있음
+  = 버킷 specbox-logs-7101c010 이미 있음
+[2/5] S3 Gateway Endpoint 2개
+  = S3 Gateway Endpoint specbox-vpce-s3-svc (vpce-063d3c7f88c681d4e) 이미 있음
+  = S3 Gateway Endpoint specbox-vpce-s3-proc (vpce-078dbea4e0f9d2f0e) 이미 있음
+[3/5] 원본 버킷 정책 (읽기=Processing 엔드포인트만, 쓰기=Service 엔드포인트만)
+  = 정책을 같은 내용으로 맞춤 (콘솔·CLI에서도 원본을 열 수 없음: 의도된 동작)
+[4/5] SQS 큐 + DLQ
+  = 큐 specbox-jobs-dlq 이미 있음
+  = 큐 specbox-jobs 이미 있음
+[5/5] SQS Interface Endpoint (Processing, 시간당 과금)
+  = SQS Interface Endpoint (vpce-095f6a5d7e5ad1959) 이미 있음
+
+== 설계 점검
+  ✅ 버킷 specbox-originals-… 퍼블릭 차단 4종 + SSE-S3
+  ✅ 버킷 specbox-postings-… 퍼블릭 차단 4종 + SSE-S3
+  ✅ 버킷 specbox-logs-… 퍼블릭 차단 4종 + SSE-S3
+  ✅ S3 Gateway Endpoint 2개 (service·processing)
+  ✅ 원본 버킷 정책: 읽기=Processing vpce, 쓰기=Service vpce 외 거부
+  ✅ VPC 밖에서 원본 버킷 PUT → AccessDenied (의도된 차단)
+  ✅ 공고 버킷 쓰기·삭제 정상
+  ✅ SQS specbox-jobs: 가시성 300초, DLQ 최대 수신 3
+  ✅ SQS Interface Endpoint (Processing) available
+✅ 모두 통과
