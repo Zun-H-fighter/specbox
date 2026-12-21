@@ -31,5 +31,7 @@ if (( TEST )); then
   [[ "$(state)" == "ALARM" ]] && echo "✅ $(date +%T) 알람이 ALARM으로 전이(SNS로 통지됨)" || echo "❌ ALARM이 되지 않음(상태 $(state))"
   aws cloudwatch describe-alarm-history --alarm-name $ALARM --history-item-type StateUpdate --max-items 2 --query 'AlarmHistoryItems[].[Timestamp,HistorySummary]' --output text
   echo "== 정리: DLQ의 시험 메시지 삭제(상태는 몇 분 뒤 OK로 돌아간다)"
-  bash "$INFRA_DIR/test-worker-dlq.sh" || true
+  # 시험은 시작할 때 두 큐가 비어 있어야 하므로(test-worker-dlq.sh), DLQ에는 이 시험의 fail_test뿐이다 → DLQ를 직접 비운다(purge는 60초에 한 번만 가능).
+  d=$(aws sqs get-queue-url --queue-name specbox-jobs-dlq --query QueueUrl --output text)
+  aws sqs purge-queue --queue-url "$d" && echo "✅ DLQ 비움"
 fi

@@ -1,0 +1,28 @@
+[1/1] 알람 specbox-dlq-not-empty
+  = 적용
+== 점검
+  ✅ DLQ 보이는 메시지 ≥ 1 → SNS 토픽 (현재 상태 OK)
+✅ 모두 통과
+
+== 시험: DLQ에 fail_test를 남기고 ALARM 전이를 기다린다(최대 8분)
+17:13:50 시작: 두 큐 모두 비어 있음
+== A) 성공 경로: recommend_batch
+17:13:51 recommend_batch 전송
+17:13:58 jobs 큐 남은 메시지=0
+17:14:04 jobs 큐 남은 메시지=0
+17:14:10 jobs 큐 남은 메시지=0
+17:14:16 jobs 큐 남은 메시지=0
+17:14:22 jobs 큐 남은 메시지=0
+17:14:29 jobs 큐 남은 메시지=0
+✅ A) Worker가 처리하고 큐에서 삭제함
+== B) 실패 경로: fail_test → 3회 수신 → DLQ
+17:14:30 fail_test 전송
+17:14:42 jobs=1 dlq=0
+17:15:07 DLQ에 도착
+✅ B) fail_test가 DLQ에 도착함. --keep이라 지우지 않았습니다 → 지금 콘솔 SQS > specbox-jobs-dlq 에서 캡처하세요
+✅ 17:18:54 알람이 ALARM으로 전이(SNS로 통지됨)
+2026-12-21T17:18:48.061000+09:00	Alarm updated from OK to ALARM
+2026-12-21T16:31:48.061000+09:00	Alarm updated from ALARM to OK
+None
+== 정리: DLQ의 시험 메시지 삭제(상태는 몇 분 뒤 OK로 돌아간다)
+✅ DLQ 비움

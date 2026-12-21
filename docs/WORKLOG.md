@@ -320,3 +320,10 @@
 - 프로필 문장이 존재하지 않는 키(`ncs_names`)를 읽어 희망 분야가 빠짐 → 실제 키 `ncs`(코드)를 `app/codes.NCS` 이름표로 변환.
 - 공고 문장에 분야명(`ncs_names`)을 넣으면 시설미화 공고의 `정보통신` 분야명 오탐이 임베딩으로 번짐 → 제목+응시자격만 사용.
 - [ ] 캡처: 추천 화면의 점수 변화 전후, ASG/시작 템플릿 t3.small, Worker AMI 목록.
+
+## 2026-12-21 [P1-I11·I12 확인] 알림 메일·알람 메일 실제 수신 경로 시험
+- 이메일 구독이 확인된 상태에서: ① `send_notifications`(application_id=1)를 큐에 넣음 → Worker가 `NOTIFY_MODE=sns`로 오늘 발송 대상 2건(재시험·재발급 알림)을 발송, DB `sent_at` 기록(08:12:35 UTC), SNS 지표 NumberOfMessagesPublished 2 / NumberOfNotificationsDelivered 2. ② `bash infra/up-alarm.sh --test` → DLQ 도착 17:15 → 알람 OK→ALARM 17:18:48 KST, SNS 전달 지표 1건 증가(로그 `docs/evidence/logs/P1-I12_alarm_mail.txt`). 두 경로 모두 Worker는 NAT 없이 SNS Interface Endpoint로 발행했다.
+- **메일함에서 실제 수신 화면은 사람이 확인·캡처**해야 한다(저는 메일함을 읽지 않았다 — 전달 성공은 SNS 지표로만 확인).
+- 데모 알림 2건은 이 시험으로 소진됨(`sent_at` 기록). 나머지 2건(`deadline_d3`/`d1`)은 `send_on`이 12/29·12/31이라 그날에야 발송된다.
+- 트러블슈팅: `up-alarm.sh --test`의 정리 단계가 큐 비어 있어야 하는 스크립트를 다시 불러 실패하던 문제 → DLQ를 직접 비우도록(purge) 수정. 이번 실행에서 정상 동작 확인.
+- [ ] 캡처: 받은 알림 메일, 받은 알람 메일(제목 `ALARM: "specbox-dlq-not-empty"`).
