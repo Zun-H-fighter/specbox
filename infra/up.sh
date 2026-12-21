@@ -14,7 +14,7 @@ step "3/9 RDS 시작"     bash "$INFRA_DIR/up-rds.sh" "${flag[@]}"
 step "4/9 NAT"          bash "$INFRA_DIR/up-nat.sh" "${flag[@]}"
 step "5/9 코드 묶음"    bash "$INFRA_DIR/deploy.sh" --no-refresh "${flag[@]}"
 step "6/9 Web"          bash "$INFRA_DIR/up-web.sh" "${flag[@]}"
-step "7/9 SNS(토픽·엔드포인트)" bash "$INFRA_DIR/up-sns.sh" "${flag[@]}"
+step "7/9 SNS(토픽·엔드포인트)·DLQ 알람" bash -c 'bash "$1/up-sns.sh" "${@:2}" && bash "$1/up-alarm.sh" "${@:2}"' _ "$INFRA_DIR" "${flag[@]}"
 step "8/9 Worker·수집기" bash -c 'bash "$1/up-worker.sh" "${@:2}" && bash "$1/up-collector.sh" "${@:2}"' _ "$INFRA_DIR" "${flag[@]}"
 step "9/9 Worker 스케일링(예약·대상 추적)" bash "$INFRA_DIR/up-scaling.sh" "${flag[@]}"
 echo

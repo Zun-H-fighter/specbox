@@ -294,3 +294,11 @@
 - [ ] 사람이 할 일: `bash infra/subscribe-email.sh` 실행 → 받은 메일의 Confirm subscription 클릭 → `bash infra/up-sns.sh --verify`에서 "확인 완료된 구독 1개" 확인.
 - [ ] 캡처: SNS 콘솔 토픽·구독(Confirmed), 수신한 메일, VPC 엔드포인트 목록의 SNS.
 - 가정: SNS는 이메일 주소를 DB에 저장하지 않는 토픽 구독 방식이라 모든 구독자가 같은 알림을 받는다(시연용). B 설정명 `B_SNS_TOPIC_ARN`/`B_ALLOW_DEMO_SNS`는 B 코드 그대로 사용.
+
+## 2026-12-21 [P1-I12] DLQ 알람 → SNS
+- `infra/up-alarm.sh`: CloudWatch 알람 `specbox-dlq-not-empty`(`specbox-jobs-dlq`의 `ApproximateNumberOfMessagesVisible` ≥ 1, 1분 주기·1회 평가, 결측은 정상) → SNS `specbox-alerts`. 근거: 실패한 작업은 DLQ에 조용히 쌓여서 눈에 안 띄므로 쌓이는 즉시 알린다. 알람은 down에서 지우지 않는다(무료 범위). `up.sh` 7단계가 SNS와 함께 다시 맞춘다.
+- 확인: `bash infra/up-alarm.sh --test` — DLQ에 `fail_test` 도착(16:23) → 알람 OK→ALARM 전이(16:27:48 KST, 로그 `docs/evidence/logs/P1-I12_alarm.txt`). 시험 메시지는 내용(`job_type=fail_test`)을 확인하고 그 1건만 삭제.
+- **메일 수신은 미확인**: 이메일 구독이 아직 확인되지 않아 SNS가 보낼 대상이 없었다. 구독 확인 후 `--test`를 다시 돌리면 메일이 온다.
+- [ ] 캡처: CloudWatch 알람 `specbox-dlq-not-empty`의 상태 이력(OK→ALARM)과 설정(조건·작업), 구독 확인 뒤 `--test`를 다시 돌려 받은 알람 메일.
+### 트러블슈팅
+- `--test`의 마지막 정리 단계가 실패: 정리용으로 다시 부른 `test-worker-dlq.sh`는 "두 큐가 비어 있어야 시작"하는데 DLQ에 시험 메시지가 있어서 거부됨(실제 정리는 의도대로 안 됨) → 메시지를 직접 받아 `job_type`을 확인하고 삭제한 뒤 스크립트의 정리 단계를 직접 삭제 방식으로 고치지 않고 이 기록만 남김(다음 시험은 `--test` 직후 이 절차 필요).
