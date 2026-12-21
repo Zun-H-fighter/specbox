@@ -31,8 +31,14 @@ ensure_bucket() {  # 버킷 이름
   (( DRY )) && return 0
   aws s3api put-public-access-block --bucket "$b" --public-access-block-configuration \
     BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
-  aws s3api put-bucket-encryption --bucket "$b" --server-side-encryption-configuration \
-    '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"}}]}'
+  # 원본 서류 버킷만 SSE-KMS(AWS 관리형 키 aws/s3, P1-I13에서 랩 동작 확인). 나머지는 SSE-S3.
+  if [[ "$b" == "$B_ORIG" ]]; then
+    aws s3api put-bucket-encryption --bucket "$b" --server-side-encryption-configuration \
+      '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"aws:kms"},"BucketKeyEnabled":true}]}'
+  else
+    aws s3api put-bucket-encryption --bucket "$b" --server-side-encryption-configuration \
+      '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"}}]}'
+  fi
 }
 
 vpce_id() { q aws ec2 describe-vpc-endpoints --filters "Name=tag:Name,Values=$1" "Name=vpc-endpoint-state,Values=pending,available" --query 'VpcEndpoints[0].VpcEndpointId'; }
@@ -72,10 +78,11 @@ verify() {
   local b
   for b in "$B_ORIG" "$B_POST" "$B_LOGS"; do
     if ! bucket_exists "$b"; then ng "버킷 $b 없음"; continue; fi
-    local pab enc
+    local pab enc want label
     pab=$(q aws s3api get-public-access-block --bucket "$b" --query 'PublicAccessBlockConfiguration.[BlockPublicAcls,IgnorePublicAcls,BlockPublicPolicy,RestrictPublicBuckets]')
     enc=$(q aws s3api get-bucket-encryption --bucket "$b" --query 'ServerSideEncryptionConfiguration.Rules[0].ApplyServerSideEncryptionByDefault.SSEAlgorithm')
-    [[ "$pab" == "True	True	True	True" && "$enc" == "AES256" ]] && ok "버킷 ${b%-*}-… 퍼블릭 차단 4종 + SSE-S3" || ng "버킷 ${b%-*}-… 퍼블릭 차단/암호화 점검 실패 ($pab / $enc)"
+    want=AES256; label="SSE-S3"; [[ "$b" == "$B_ORIG" ]] && { want=aws:kms; label="SSE-KMS(aws/s3)"; }
+    [[ "$pab" == "True	True	True	True" && "$enc" == "$want" ]] && ok "버킷 ${b%-*}-… 퍼블릭 차단 4종 + $label" || ng "버킷 ${b%-*}-… 퍼블릭 차단/암호화 점검 실패 ($pab / $enc)"
   done
   local svc proc pol
   svc=$(vpce_id specbox-vpce-s3-svc); proc=$(vpce_id specbox-vpce-s3-proc)

@@ -188,7 +188,7 @@
 | P1-I10 | Worker ASG 스케일링: 예약 작업(08:25 KST 희망 2 → 09:30 KST 희망 1) + 대상 추적(`ApproximateNumberOfMessagesVisible` 기반 백로그) | 수집 시각에 인스턴스 증가 캡처 | (✅ 구현·스케일 아웃 시험 통과(2026-12-21))
 | P1-I11 | SNS 토픽 `specbox-alerts` + 이메일 구독, Processing에 SNS Interface Endpoint, `NOTIFY_MODE=sns` | 실제 메일 수신 캡처 | (✅ 토픽·엔드포인트 구현, 메일 수신은 구독 확인 후)
 | P1-I12 | CloudWatch 알람: DLQ 메시지 ≥1 → SNS | 알람 발생 캡처 |
-| P1-I13 | 원본 버킷 SSE-KMS(AWS 관리형 키 `aws/s3`) 테스트. 랩에서 안 되면 SSE-S3 유지하고 기록 | 객체 암호화 표시 캡처 |
+| P1-I13 | 원본 버킷 SSE-KMS(AWS 관리형 키 `aws/s3`) 테스트. 랩에서 안 되면 SSE-S3 유지하고 기록 | 객체 암호화 표시 캡처 | (✅ 랩에서 SSE-KMS 동작 확인, 2026-12-21)
 | P2-I14 | VPC Flow Logs → 로그 버킷 (3 VPC), Glacier 수명 주기 | — |
 
 ---

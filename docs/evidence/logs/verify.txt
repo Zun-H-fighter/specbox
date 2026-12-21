@@ -1,9 +1,9 @@
-== 침해 가정 테스트 2026-12-21 06:03:37  (리전 us-east-1)
+== 침해 가정 테스트 2026-12-21 16:38:35  (리전 us-east-1)
 
 [1] 웹 서버가 털려 원본을 빼내려 함 — Web 인스턴스: 업로드 성공, 읽기 AccessDenied
      PUT_OK
      
-     aws: [ERROR]: An error occurred (AccessDenied) when calling the GetObject operation: User: arn:aws:sts::<account>:assumed-role/LabRole/i-0bf8eb014e53fd810 is not authorized to perform: s3:GetObject on resource: "arn:aws:s3:::specbox-originals-7101c010/_verify/web-upload.txt" with an explicit den
+     aws: [ERROR]: An error occurred (AccessDenied) when calling the GetObject operation: User: arn:aws:sts::<account>:assumed-role/LabRole/i-0719bdc9982a1b01f is not authorized to perform: s3:GetObject on resource: "arn:aws:s3:::specbox-originals-7101c010/_verify/web-upload.txt" with an explicit den
   ✅ PASS  업로드(PUT)는 성공, 같은 객체 읽기(GET)는 AccessDenied
 
 [2] 수집기가 털려 DB에 접근하려 함 — 같은 RDS:3306 접속을 Web(대조군)과 수집기에서
@@ -12,7 +12,7 @@
   ✅ PASS  Web은 열림(rc=0), 수집기는 타임아웃(rc=124) — sg-rds가 sg-collector를 허용하지 않음
 
 [3]·[5] 처리 서버(Worker와 같은 서브넷·SG·프로파일의 프로브): 외부 유출 실패, 원본 읽기·SQS는 성공
-     프로브 i-09fb3f88fb0eed899 시작 (Processing 서브넷, sg-worker). 결과 대기(최대 5분)…
+     프로브 i-06dc0a8160b3c29ec 시작 (Processing 서브넷, sg-worker). 결과 대기(최대 5분)…
      curl_example=000 exit=28
      s3_get_originals=specbox-verify 
      s3_put_originals=upload failed: - to s3://specbox-originals-7101c010/_verify/probe-put.txt An error occurred (AccessDenied) when calling the PutObject operation: User: arn:aws:sts::<account>:assumed-role/LabRole/i-
@@ -25,8 +25,8 @@
 
 [4] 웹에서 처리 서버로 이동하려 함 — 경로 부재 확인(시험 동안만 sg-worker에 ICMP 허용)
      sg-worker에 ICMP(10.10.0.0/16) 임시 허용 → 보안 그룹은 통과시키는 상태에서 시험
-     --- 10.20.11.55 ping statistics ---
-     3 packets transmitted, 0 received, 100% packet loss, time 2062ms
+     --- 10.20.11.100 ping statistics ---
+     3 packets transmitted, 0 received, 100% packet loss, time 2068ms
   ✅ PASS  [4] 보안 그룹이 열려 있어도 Web→Worker ping 100% 손실 — Service 라우트에 10.20.0.0/16 없음(경로 부재)
 
 == 결과: PASS 7 / FAIL 0
