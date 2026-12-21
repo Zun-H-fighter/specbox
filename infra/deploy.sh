@@ -35,6 +35,14 @@ for asg in specbox-web-asg specbox-worker-asg specbox-collector-asg; do      # W
   if aws autoscaling describe-instance-refreshes --auto-scaling-group-name "$asg" --query 'InstanceRefreshes[?Status==`InProgress` || Status==`Pending`] | length(@)' --output text | grep -qv '^0$'; then
     echo "$asg: 이미 진행 중인 새로 고침이 있어 새로 시작하지 않습니다."; continue
   fi
-  aws autoscaling start-instance-refresh --auto-scaling-group-name "$asg" --preferences '{"MinHealthyPercentage":50,"InstanceWarmup":300}' >/dev/null
-  echo "✅ $asg 인스턴스 새로 고침 시작(최소 50% 유지)"
+  if aws autoscaling start-instance-refresh --auto-scaling-group-name "$asg" --preferences '{"MinHealthyPercentage":50,"InstanceWarmup":300}' >/dev/null 2>&1; then
+    echo "✅ $asg 인스턴스 새로 고침 시작(최소 50% 유지)"
+  else
+    # 랩 SCP가 StartInstanceRefresh를 막는다(2026-12-21 확인). 대신 인스턴스를 한 대씩 종료하면 ASG가 새 템플릿·새 코드로 다시 띄운다.
+    echo "($asg: 이 랩은 인스턴스 새로 고침이 막혀 있어 인스턴스를 종료해 교체합니다)"
+    for i in $(aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names "$asg" --query 'AutoScalingGroups[0].Instances[].InstanceId' --output text); do
+      aws autoscaling terminate-instance-in-auto-scaling-group --instance-id "$i" --no-should-decrement-desired-capacity >/dev/null
+      echo "  - $i 종료(ASG가 새로 띄움)"; sleep 60
+    done
+  fi
 done

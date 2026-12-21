@@ -1,0 +1,28 @@
+== 스케일링 설정
+[1/4] 그룹 지표 수집(GroupInServiceInstances, 1분) — 인스턴스당 백로그 계산용
+  = 켬(이미 켜져 있어도 같은 결과)
+[2/4] 예약 작업(Asia/Seoul): 08:25 희망 2 / 09:30 희망 1
+  = specbox-worker-prebatch (25 8 * * * KST, 희망 2)
+  = specbox-worker-postbatch (30 9 * * * KST, 희망 1)
+[3/4] 대상 추적 정책 specbox-worker-backlog (인스턴스당 큐 백로그 목표 10)
+  = 적용
+[4/4] 점검
+== 점검
+  ✅ 예약: 매일 08:25 KST 희망 2
+  ✅ 예약: 매일 09:30 KST 희망 1
+  ✅ 대상 추적 정책: 인스턴스당 백로그 목표 10
+  ✅ 그룹 지표 GroupInServiceInstances 수집(1분)
+  ✅ 대상 추적이 만든 CloudWatch 알람 2개(확장·축소)
+✅ 모두 통과
+
+== 스케일 아웃 시험: 1분 뒤 희망 2 (임시 예약 작업)
+15:54:59 임시 예약 작업 등록(시작 2026-12-21T06:56:13Z)
+15:55:37 희망=1 InService=1
+15:56:14 희망=1 InService=1
+✅ 예약 작업으로 Worker가 2대로 늘었다(InService 2)
+2026-12-21T06:56:29.277000+00:00	Successful	At 2026-12-21T06:56:16Z the scheduled action specbox-worker-test executed. Setting desired capacity from 1 to 2.  At 2026-12-21T06:56:16Z a scheduled action
+2026-12-21T06:56:16.476000+00:00	Successful	
+2026-12-21T06:48:01.726000+00:00	Successful	At 2026-12-21T06:48:00Z an instance was launched in response to an unhealthy instance needing to be replaced.
+None
+
+[정리 보충] 시험 스크립트의 정리 핸들러가 set -e 때문에 첫 명령 실패(일회성 예약 작업은 실행 뒤 자동 삭제)에서 중단되어 희망 수가 2로 남았고, 수동으로 1로 되돌린 뒤 핸들러를 고쳤다.

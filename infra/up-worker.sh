@@ -101,10 +101,12 @@ fi
 save WORKER_AMI "$ami"
 
 echo "[3/5] 시작 템플릿 $LT (t3.micro, sg-worker, LabInstanceProfile, IMDSv2 필수, 공인 IP 없음)"
-ud64=$(python3 - "$INFRA_DIR/user-data-worker.sh.tmpl" "$B_POST" "$B_ORIG" "$QUEUE_URL" "http://$ALB_DNS" <<'PY'
+# 알림: 토픽이 있으면 SNS(up-sns.sh 선행), 없으면 콘솔
+if [[ -n "${SNS_TOPIC_ARN:-}" && "$SNS_TOPIC_ARN" != "(new:"* ]]; then NOTIFY_MODE=sns; else NOTIFY_MODE=console; SNS_TOPIC_ARN=""; fi
+ud64=$(python3 - "$INFRA_DIR/user-data-worker.sh.tmpl" "$B_POST" "$B_ORIG" "$QUEUE_URL" "http://$ALB_DNS" "$NOTIFY_MODE" "${SNS_TOPIC_ARN:-}" <<'PY'
 import base64, sys
 t = open(sys.argv[1], encoding="utf-8").read()
-for k, v in zip(("__POSTINGS_BUCKET__", "__ORIGINALS_BUCKET__", "__QUEUE_URL__", "__APP_BASE_URL__"), sys.argv[2:]):
+for k, v in zip(("__POSTINGS_BUCKET__", "__ORIGINALS_BUCKET__", "__QUEUE_URL__", "__APP_BASE_URL__", "__NOTIFY_MODE__", "__SNS_TOPIC_ARN__"), sys.argv[2:]):
     t = t.replace(k, v)
 assert "__" not in t, "치환되지 않은 자리표시자"
 print(base64.b64encode(t.encode()).decode())

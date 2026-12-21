@@ -3,6 +3,9 @@
 # 비밀값은 여기 없다: 부팅 때 SSM Parameter Store에서 읽어 /etc/specbox/web.env(권한 600)에만 쓴다. 로그: /var/log/specbox-bootstrap.log
 set -euo pipefail
 exec > >(tee -a /var/log/specbox-bootstrap.log) 2>&1
+# 부팅이 실패하면(예: 랩이 멈춰 인스턴스 역할 자격증명이 무효일 때 S3 403) 인스턴스를 멈춘다 → ASG가 바로 새로 띄운다.
+# (ELB 헬스체크만으로는 유예 시간(300초)이 지나야 교체되어 회복이 느리다. Worker·수집기와 같은 방식.)
+trap 'echo "[bootstrap] 실패(줄 $LINENO) — 인스턴스를 멈춰 ASG가 새로 띄우게 합니다"; sync; shutdown -h now' ERR
 export AWS_DEFAULT_REGION=us-east-1 AWS_REGION=us-east-1
 retry() { local i; for i in 1 2 3 4 5 6; do "$@" && return 0; echo "재시도 $i: $1 $2"; sleep 20; done; return 1; }
 

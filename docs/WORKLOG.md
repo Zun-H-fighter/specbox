@@ -274,3 +274,23 @@
 - **`up-worker.sh --verify`가 부팅 직후에 실패**(Worker는 정상): 새로 넣은 수신 지표 점검이 인스턴스 부팅·지표 지연보다 먼저 실행됨 → 수신 활동이 보일 때까지(최대 10분) 기다린 뒤 판정하도록 수정.
 - 사이클 중 남은 시험 메시지: 위 오탐 시험이 큐에 `fail_test`를 남겨 새 Worker가 DLQ로 보냈다 → 내용(`job_type=fail_test`)을 확인하고 그 1건만 삭제.
 - 한계: 랩 세션은 약 4시간마다 끝나고, 끝나는 동안 Worker·수집기는 위 자동 교체 루프로만 회복한다. 발표·캡처 직전에 `bash infra/up-web.sh --verify`·`up-worker.sh --verify`로 상태를 확인할 것.
+
+## 2026-12-21 [P1-I10] Worker ASG 스케일링(예약 + 대상 추적)
+- `infra/up-scaling.sh`: 예약 작업 2개(매일 08:25 KST 희망 2, 09:30 KST 희망 1, 시간대 Asia/Seoul)와 대상 추적 정책 `specbox-worker-backlog`(인스턴스당 큐 백로그 = `ApproximateNumberOfMessagesVisible / GroupInServiceInstances`, 목표 10). 근거: 부하가 사용자 트래픽이 아니라 08:30 수집 직후의 추천 재계산 배치라서, 시각을 아는 부하는 예약으로 미리 늘리고 예측 밖의 적체만 대상 추적으로 보정한다. 최소 1/최대 3.
+- 확인: `--test-scale-out`으로 1분 뒤 희망 2가 되는 임시 예약 작업을 실제로 걸어 Worker가 1→2대(InService 2)가 되는 것을 확인(로그 `docs/evidence/logs/P1-I10_scaling.txt`). 대상 추적이 만든 CloudWatch 알람 2개(확장·축소) 존재. 08:25 예약이 실제로 도는 것은 내일 아침에 ASG 활동 기록으로 확인할 수 있다(아직 미확인).
+- `down-worker.sh`가 예약·정책을 먼저 지우고 `up.sh`(9단계)가 다시 만든다. 남겨 두면 down 뒤 08:25에 NAT·엔드포인트 없는 Worker가 떠서 부팅 실패 루프가 된다.
+- [ ] 캡처: Auto Scaling 그룹 `specbox-worker-asg` → 자동 크기 조정 탭(예약 작업 2개·대상 추적 정책), 활동 탭에서 희망 1→2 기록, CloudWatch 알람 목록의 TargetTracking 2개.
+### 트러블슈팅
+- 대상 추적 정책 `Label`에 한글을 썼더니 `ValidationError`(ASCII printable만 허용) → 영문 라벨로 변경.
+- 시험 스크립트 정리 핸들러가 일회성 예약 작업이 이미 자동 삭제된 탓에 첫 명령에서 실패해 희망 수가 2로 남음 → 수동으로 1 복귀, 핸들러에 `|| true`.
+- 랩 SCP가 `autoscaling:StartInstanceRefresh`를 명시적으로 거부 → `deploy.sh`는 인스턴스를 한 대씩 종료해 ASG가 새 템플릿으로 교체하게 하는 폴백 추가(안 된 기능도 보고서 재료).
+- 랩 재시작 뒤 Web 2대가 S3 403으로 부팅 실패해 unhealthy 상태였음(앞선 Worker와 같은 원인) → Web user-data에도 실패 시 인스턴스를 멈추는 ERR trap 추가, 두 대를 교체해 healthy 2 복구.
+
+## 2026-12-21 [P1-I11] SNS 알림
+- `infra/up-sns.sh`: 토픽 `specbox-alerts`, Processing VPC SNS Interface Endpoint(`specbox-vpce-sns-proc`, 시간당 과금 → `down-endpoints.sh`가 삭제). Worker는 토픽이 있으면 `NOTIFY_MODE=sns`, `B_SNS_TOPIC_ARN`, `B_ALLOW_DEMO_SNS=1`로 부팅(user-data 자리표시자). 코드는 모드 값만 바뀌고 같은 경로를 쓴다.
+- 수집기에 `specbox-notify.timer`(매일 09:00 KST) 추가: 수집기는 DB 권한이 없으므로 `send_notifications` 작업을 큐에 넣기만 하고 발송은 Worker가 한다.
+- `worker/notify.py`: 콘솔 메일 본문과 SNS 본문이 같은 `mail_lines`를 쓰도록 정리(B 코드 수정 — B 대행 표시). SNS Subject는 ASCII만 허용되어 고정 문구, 한글 상세는 본문. 테스트 `tests/test_notify_sns.py`(가짜 boto3).
+- 확인: `up-sns.sh` 점검 통과(토픽·엔드포인트 available), Worker·수집기 교체 후 `--verify` 통과(알림 타이머 포함). **실제 메일 수신은 이메일 구독 확인 뒤에만 가능 — 아직 미확인.**
+- [ ] 사람이 할 일: `bash infra/subscribe-email.sh` 실행 → 받은 메일의 Confirm subscription 클릭 → `bash infra/up-sns.sh --verify`에서 "확인 완료된 구독 1개" 확인.
+- [ ] 캡처: SNS 콘솔 토픽·구독(Confirmed), 수신한 메일, VPC 엔드포인트 목록의 SNS.
+- 가정: SNS는 이메일 주소를 DB에 저장하지 않는 토픽 구독 방식이라 모든 구독자가 같은 알림을 받는다(시연용). B 설정명 `B_SNS_TOPIC_ARN`/`B_ALLOW_DEMO_SNS`는 B 코드 그대로 사용.

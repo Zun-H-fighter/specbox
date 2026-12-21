@@ -27,6 +27,8 @@ verify() {
     [[ "$out" == *enabled*active* ]] && ok "타이머 enabled·active" || ng "타이머 상태 점검 실패: ${out:0:120}"
     [[ "$out" == *$'\n0' || "$out" == 0 ]] && ok "환경 파일에 DB_* 없음" || ng "환경 파일에 DB_*가 있거나 확인 실패"
     echo "$out" | sed -n 3,4p | sed 's/^/     /'
+    local n2; n2=$(bash "$INFRA_DIR/run-on.sh" specbox-collector "systemctl is-enabled specbox-notify.timer; systemctl is-active specbox-notify.timer; systemctl list-timers specbox-notify.timer --no-pager | sed -n 2p" 2>&1 || true)
+    [[ "$n2" == *enabled*active* ]] && ok "알림 발송 타이머(09:00 KST) enabled·active" || ng "알림 타이머 점검 실패: ${n2:0:100}"
   fi
   aws ssm get-parameter --name /specbox/data_go_kr_key --query Parameter.Type --output text >/dev/null 2>&1 && ok "SSM /specbox/data_go_kr_key 있음" || echo "  ⚠ SSM /specbox/data_go_kr_key 없음 — 수집은 키를 넣어야 동작: bash infra/put-api-key.sh"
   (( bad == 0 )) && echo "✅ 모두 통과" || { echo "❌ 실패 항목이 있습니다"; return 1; }

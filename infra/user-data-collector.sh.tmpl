@@ -56,6 +56,36 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 UNIT
+# 매일 09:00 KST(= 00:00 UTC)에 send_notifications 작업을 큐에 넣는다. 수집기는 DB 권한이 없으므로 큐에 넣기만 하고 발송은 Worker가 한다.
+cat > /usr/local/bin/specbox-enqueue-notify <<'RUN'
+#!/bin/bash
+set -euo pipefail
+cd /opt/specbox
+exec /opt/specbox-venv/bin/python -c "from common.jobs_queue import send_job; send_job('send_notifications', {}); print('[notify] send_notifications 작업을 큐에 넣음')"
+RUN
+chmod 755 /usr/local/bin/specbox-enqueue-notify
+cat > /etc/systemd/system/specbox-notify.service <<'UNIT'
+[Unit]
+Description=SpecBox enqueue send_notifications
+After=network-online.target
+[Service]
+Type=oneshot
+User=specbox
+WorkingDirectory=/opt/specbox
+EnvironmentFile=/etc/specbox/collector.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/local/bin/specbox-enqueue-notify
+UNIT
+cat > /etc/systemd/system/specbox-notify.timer <<'UNIT'
+[Unit]
+Description=SpecBox notification dispatch daily 09:00 KST (= 00:00 UTC)
+[Timer]
+OnCalendar=*-*-* 00:00:00 UTC
+Persistent=true
+[Install]
+WantedBy=timers.target
+UNIT
 systemctl daemon-reload
 systemctl enable --now specbox-collector.timer
+systemctl enable --now specbox-notify.timer
 echo "[bootstrap] 완료"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # P0-I9: 하루 끝 비용 정리 — 시간당 과금되는 것을 내린다. 데이터(RDS·S3·SQS 정의·AMI·시작 템플릿·VPC)는 남긴다.
 #   infra/down.sh [--dry-run]      복원: infra/up.sh
-# 순서: Web·Worker·수집기 ASG 0 → ALB 삭제 → Interface Endpoint(SQS·SSM) 삭제 → NAT·EIP 삭제 → RDS 중지
+# 순서: Web·Worker·수집기 ASG 0 → ALB 삭제 → Interface Endpoint(SQS·SSM·SNS) 삭제 → NAT·EIP 삭제 → RDS 중지
 # ⚠ 이걸 돌리면 콘솔 캡처용 화면(대상 그룹 healthy, ALB 접속 등)도 사라진다. 캡처를 마친 뒤 실행할 것.
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -16,7 +16,7 @@ if [[ -z "$c" || "$c" == None ]]; then say "= 수집기 ASG 없음"
 elif [[ "$c" == "0	0" ]]; then say "= 이미 0"
 elif (( DRY )); then say "- 수집기 ASG를 0/0으로 줄일 예정"
 else aws autoscaling update-auto-scaling-group --auto-scaling-group-name specbox-collector-asg --min-size 0 --desired-capacity 0; say "- 수집기 ASG 0/0"; fi
-echo "[4/5] Interface Endpoint(SQS·SSM) 삭제"; bash "$INFRA_DIR/down-endpoints.sh" "${flag[@]}"
+echo "[4/5] Interface Endpoint(SQS·SSM·SNS) 삭제"; bash "$INFRA_DIR/down-endpoints.sh" "${flag[@]}"
 echo "[5/5] 인스턴스 종료를 기다린 뒤 NAT 삭제, RDS 중지"
 if (( ! DRY )); then
   for i in $(seq 1 40); do
