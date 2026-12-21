@@ -8,6 +8,8 @@ score_posting은 DB 없이 돌아가는 순수 함수다.
 import json
 import re
 import time
+
+from worker import embedding
 from datetime import datetime, timedelta, timezone
 
 W_NCS, W_KEYWORD, W_REGION, W_EDU, PENALTY = 0.4, 0.3, 0.15, 0.15, 0.2
@@ -82,20 +84,29 @@ def handle(payload: dict, conn, today=None) -> dict:
     user_ids = payload.get("user_ids")
     with conn.cursor() as cur:
         if user_ids:
-            cur.execute(f"SELECT id, desired_fields, skills FROM users WHERE id IN ({','.join(['%s'] * len(user_ids))})",
+            cur.execute(f"SELECT id, major, desired_fields, skills FROM users WHERE id IN ({','.join(['%s'] * len(user_ids))})",
                         list(user_ids))
         else:
-            cur.execute("SELECT id, desired_fields, skills FROM users")
+            cur.execute("SELECT id, major, desired_fields, skills FROM users")
         users = cur.fetchall()
-        cur.execute("SELECT id, title, ncs_codes, ncs_names, region_codes, edu_codes, keywords FROM postings "
+        cur.execute("SELECT id, title, ncs_codes, ncs_names, region_codes, edu_codes, keywords, qualification_raw FROM postings "
                     "WHERE deadline IS NULL OR deadline >= %s", [today])
         postings = cur.fetchall()
 
+        use_embed = embedding.enabled() and bool(users) and bool(postings)
+        if use_embed:      # 모델은 배치당 한 번 로드하고 공고 벡터는 사용자 수와 무관하게 한 번만 계산한다
+            encode = embedding.load_encoder()
+            post_vecs = encode([embedding.posting_sentence(p) for p in postings])
         rows = []
         for u in users:
-            user = {"desired_fields": _json(u["desired_fields"]) or {}, "skills": _json(u["skills"]) or []}
-            for p in postings:
+            user = {"major": u.get("major"), "desired_fields": _json(u["desired_fields"]) or {}, "skills": _json(u["skills"]) or []}
+            user_vec = encode([embedding.profile_sentence(user)])[0] if use_embed else None
+            for i, p in enumerate(postings):
                 score, why = score_posting(user, {**p, "keywords": _json(p["keywords"]) or []})
+                if use_embed:
+                    sim = embedding.cosine(user_vec, post_vecs[i])
+                    why["similarity"] = round(sim, 4)
+                    score = embedding.blend(score, sim)
                 rows.append((u["id"], p["id"], score, json.dumps(why, ensure_ascii=False)))
         if rows:
             cur.executemany(
@@ -103,5 +114,5 @@ def handle(payload: dict, conn, today=None) -> dict:
                 "ON DUPLICATE KEY UPDATE score = VALUES(score), matched_keywords = VALUES(matched_keywords), "
                 "computed_at = CURRENT_TIMESTAMP", rows)
     conn.commit()
-    print(f"[recommend] users={len(users)} postings={len(postings)} elapsed={time.time() - t0:.1f}s")
+    print(f"[recommend] users={len(users)} postings={len(postings)} embedding={'on' if use_embed else 'off'} elapsed={time.time() - t0:.1f}s")
     return {"users": len(users), "postings": len(postings)}

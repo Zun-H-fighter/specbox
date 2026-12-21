@@ -309,3 +309,14 @@
 - `up-storage.sh`가 원본 버킷만 SSE-KMS로 맞추고 점검도 그에 맞게 수정(안 그러면 `up.sh` 때마다 SSE-S3로 되돌아간다).
 - 한계: 키는 AWS 관리형이라 키 정책을 우리가 못 바꾼다(랩에서 IAM·고객 키 정책은 제약). 객체 암호화 표시를 head-object로 보이려 하면 버킷 정책이 VPC 밖 읽기를 거부해 403이 난다(의도된 동작) → 증거는 업로드 응답의 `aws:kms` + 콘솔 객체 속성.
 - [ ] 캡처: S3 콘솔 → 원본 버킷 → 속성 → 기본 암호화(SSE-KMS, aws/s3). 새로 올린 서류 객체의 속성(서버 측 암호화 설정)은 콘솔 접근이 정책으로 거부되므로 대신 `docs/evidence/logs/P1-I13_kms.txt`를 쓴다.
+
+## 2026-12-21 [P1-A6] 임베딩 재순위 (Worker AMI에 모델 포함)
+- `worker/embedding.py` + `recommend.handle`: `EMBEDDING_MODE=on`이면 `최종 = 0.7×규칙 점수 + 0.3×max(0, 코사인)`, 근거 JSON에 `similarity` 저장. 모델 `paraphrase-multilingual-MiniLM-L12-v2`(CPU)는 지연 import, 공고 벡터는 배치당 한 번만 계산. 기본 off라 로컬·Web에는 torch가 필요 없다. 가정: SPEC의 "0.3 가중 합산"을 `(1−0.3)·규칙 + 0.3·유사도`로 해석.
+- 새 의존성: `requirements-embedding.txt`(sentence-transformers, torch는 CPU 빌드를 따로 설치) — Worker AMI에만 설치. 이유: 모델 추론에 필요하고 Processing VPC엔 NAT가 없어서 AMI 굽는 단계(Service private, NAT 경유)에서 모델까지 받아 `/opt/specbox-models`에 둔다(`HF_HUB_OFFLINE=1`). `requirements.txt`는 그대로.
+- **인스턴스 변경**: 모델 로드 시 RSS 약 870MB(실측)라 Worker를 `t3.micro`→`t3.small`로, 빌드 디스크 12GB. 실측(로컬 CPU): 모델 로드 약 24초, 공고 300건 인코딩 2.4초.
+- 확인: AMI 재굽기 후 Worker 교체 → `recommend_batch` 전송 → Worker가 처리해 `recommendations`에 `similarity`가 저장됨(예: 사용자1·수자원공사 0.85→0.6474, sim 0.1745). 처리 시간은 Worker 로그를 열람할 수 없어(Processing 로그 엔드포인트 없음) DB 갱신 시각과 SQS 지표로 대체.
+- **품질 한계(정직하게)**: 제목만 있는 샘플 공고에서는 이 모델이 한국어 의미를 잘 구분하지 못해 시설미화 공고의 유사도(0.25~0.38)가 정보화 공고(0.17~0.32)보다 높게 나온다. 점수 가중이 0.3이고 규칙 점수가 받쳐 **순위는 유지**되지만 점수 차이가 줄고 표시 점수가 낮아진다(85→64). 실제 수집 공고는 응시자격 본문이 있어 더 나을 수 있으나 아직 확인 못 함. 끄려면 Worker user-data의 `EMBEDDING_MODE=off`로 바꾸고 Worker 교체.
+### 트러블슈팅
+- 프로필 문장이 존재하지 않는 키(`ncs_names`)를 읽어 희망 분야가 빠짐 → 실제 키 `ncs`(코드)를 `app/codes.NCS` 이름표로 변환.
+- 공고 문장에 분야명(`ncs_names`)을 넣으면 시설미화 공고의 `정보통신` 분야명 오탐이 임베딩으로 번짐 → 제목+응시자격만 사용.
+- [ ] 캡처: 추천 화면의 점수 변화 전후, ASG/시작 템플릿 t3.small, Worker AMI 목록.

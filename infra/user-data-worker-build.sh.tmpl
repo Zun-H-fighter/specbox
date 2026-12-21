@@ -11,6 +11,12 @@ retry aws s3 cp s3://__POSTINGS_BUCKET__/deploy/specbox.tar.gz /tmp/specbox.tar.
 mkdir -p /tmp/src && tar -xzf /tmp/specbox.tar.gz -C /tmp/src
 python3.11 -m venv /opt/specbox-venv
 retry /opt/specbox-venv/bin/pip install --no-cache-dir -r /tmp/src/requirements-role-b.txt
+# P1-A6: 임베딩 재순위. Processing VPC에는 NAT가 없어 모델을 런타임에 못 받으므로 여기(NAT 있는 Service VPC)서 미리 받아 AMI에 넣는다.
+retry /opt/specbox-venv/bin/pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch
+retry /opt/specbox-venv/bin/pip install --no-cache-dir -r /tmp/src/requirements-embedding.txt
+mkdir -p /opt/specbox-models
+retry env HF_HOME=/opt/specbox-models /opt/specbox-venv/bin/python -c "from sentence_transformers import SentenceTransformer as S; S('sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2', device='cpu'); print('[build] 임베딩 모델 저장 완료')"
+chmod -R a+rX /opt/specbox-models
 id specbox >/dev/null 2>&1 || useradd --system --home-dir /opt/specbox --shell /sbin/nologin specbox
 mkdir -p /opt/specbox /etc/specbox
 cat > /etc/systemd/system/specbox-worker.service <<'UNIT'

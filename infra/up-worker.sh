@@ -83,7 +83,7 @@ assert "__" not in t, "치환되지 않은 자리표시자"
 print(t, end="")
 PY
   base=$(aws ssm get-parameter --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64 --query Parameter.Value --output text)
-  bid=$(aws ec2 run-instances --image-id "$base" --instance-type t3.micro --subnet-id "$SUBNET_SVC_PRIVATE_A" --security-group-ids "$SG_COLLECTOR" \
+  bid=$(aws ec2 run-instances --image-id "$base" --instance-type t3.small --block-device-mappings "DeviceName=/dev/xvda,Ebs={VolumeSize=12,VolumeType=gp3,DeleteOnTermination=true}" --subnet-id "$SUBNET_SVC_PRIVATE_A" --security-group-ids "$SG_COLLECTOR" \
         --iam-instance-profile Name=LabInstanceProfile --metadata-options HttpTokens=required,HttpEndpoint=enabled,HttpPutResponseHopLimit=2 \
         --instance-initiated-shutdown-behavior stop --user-data "file://$ud" \
         --tag-specifications "$(tag_spec instance specbox-worker-builder)" --query 'Instances[0].InstanceId' --output text)
@@ -100,7 +100,7 @@ PY
 fi
 save WORKER_AMI "$ami"
 
-echo "[3/5] 시작 템플릿 $LT (t3.micro, sg-worker, LabInstanceProfile, IMDSv2 필수, 공인 IP 없음)"
+echo "[3/5] 시작 템플릿 $LT (t3.small — 임베딩 모델 RSS 약 870MB라 1GB 인스턴스는 부족, sg-worker, LabInstanceProfile, IMDSv2 필수, 공인 IP 없음)"
 # 알림: 토픽이 있으면 SNS(up-sns.sh 선행), 없으면 콘솔
 if [[ -n "${SNS_TOPIC_ARN:-}" && "$SNS_TOPIC_ARN" != "(new:"* ]]; then NOTIFY_MODE=sns; else NOTIFY_MODE=console; SNS_TOPIC_ARN=""; fi
 ud64=$(python3 - "$INFRA_DIR/user-data-worker.sh.tmpl" "$B_POST" "$B_ORIG" "$QUEUE_URL" "http://$ALB_DNS" "$NOTIFY_MODE" "${SNS_TOPIC_ARN:-}" <<'PY'
@@ -116,7 +116,7 @@ make_data() {
   python3 - "$1" "$ud64" "$SG_WORKER" <<'PY'
 import json, sys
 ami, ud, sg = sys.argv[1:]
-print(json.dumps({"ImageId": ami, "InstanceType": "t3.micro", "IamInstanceProfile": {"Name": "LabInstanceProfile"},
+print(json.dumps({"ImageId": ami, "InstanceType": "t3.small", "IamInstanceProfile": {"Name": "LabInstanceProfile"},
   "SecurityGroupIds": [sg], "UserData": ud,
   "MetadataOptions": {"HttpTokens": "required", "HttpEndpoint": "enabled", "HttpPutResponseHopLimit": 2},
   "TagSpecifications": [{"ResourceType": "instance", "Tags": [{"Key": "Name", "Value": "specbox-worker"}, {"Key": "Project", "Value": "specbox"}]}]}))

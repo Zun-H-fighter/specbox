@@ -149,7 +149,7 @@
 | P0-A3 | `worker/jobs/ingest.py`: S3 원문 → `to_posting` + `extract_required_docs` + `extract_keywords` → upsert(3-2 함정 반영) → `known_sn.json` 갱신 → `recommend_batch` | 같은 메시지 두 번 처리 후 `COUNT(*)` 동일 |
 | P0-A4 | `extract_keywords(posting)`: 응시자격의 자격증 이름 + `ncs_names` + 작은 사전(`collector/keywords.py`: IT 기술·자격증·어학 50개 안팎) 매칭. 최대 8개 | sn=307319에서 자격증·"정보통신" 등이 나오고 사회형평 문구는 안 나옴 |
 | P0-A5 | `worker/jobs/recommend.py` 규칙 기반 점수: NCS 일치 0.4 + 키워드(사용자 skills ∩ posting keywords) 0.3 + 지역 0.15 + 학력 조건 충족 0.15. 제목·직무명에 사용자 희망 분야 키워드가 전혀 없으면 감점 0.2(시설미화원 같은 오탐 억제). `matched_keywords`에 근거 저장 | 데모 사용자 기준 시설미화원 공고가 정보통신 공고들보다 아래 |
-| P1-A6 | 임베딩 재순위: `paraphrase-multilingual-MiniLM-L12-v2`(CPU)로 프로필 문장 vs 공고 제목+응시자격 코사인 유사도를 점수에 0.3 가중 합산. 모델은 Worker AMI에 미리 포함 | 처리 시간 로그(`[recommend] users=… postings=… elapsed=…`) — Worker ASG 근거 자료 |
+| P1-A6 | 임베딩 재순위: `paraphrase-multilingual-MiniLM-L12-v2`(CPU)로 프로필 문장 vs 공고 제목+응시자격 코사인 유사도를 점수에 0.3 가중 합산. 모델은 Worker AMI에 미리 포함 | 처리 시간 로그(`[recommend] users=… postings=… elapsed=…`) — Worker ASG 근거 자료 | (✅ 구현·Worker 동작 확인 2026-12-21, t3.small, 품질 한계는 WORKLOG)
 | P2-A7 | 수집 대상 확대(NCS 여러 코드, 경력 포함) | — |
 
 ### 4-B. 서류·체크리스트·알림 (원래 B 담당 — 대행 시 WORKLOG에 표시)
