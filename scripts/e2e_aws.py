@@ -11,6 +11,17 @@ s = requests.Session()
 fail = 0
 
 
+def _blank_pdf() -> bytes:
+    """Worker의 PDF 검증(pypdf로 페이지 수 확인)을 통과하는 1페이지 빈 PDF. 내용 없는 가짜 서류다."""
+    import io
+    from pypdf import PdfWriter
+    w = PdfWriter()
+    w.add_blank_page(width=200, height=200)
+    out = io.BytesIO()
+    w.write(out)
+    return out.getvalue()
+
+
 def check(ok: bool, msg: str) -> None:
     global fail
     print(("  ✅ " if ok else "  ❌ ") + msg, flush=True)
@@ -47,7 +58,7 @@ check("제출서류는 공고문을 기준으로 확인하세요" in r.text, "�
 
 title = f"e2e-{int(time.time())}"
 r = s.post(f"{base}/vault", data={"doc_type": "certificate", "title": title, "issued_on": time.strftime("%Y-%m-%d")},
-           files={"file": ("e2e.pdf", b"%PDF-1.4 e2e demo (fake)", "application/pdf")}, timeout=30)
+           files={"file": ("e2e.pdf", _blank_pdf(), "application/pdf")}, timeout=30)
 check(r.status_code == 200 and title in r.text, f"서류 업로드 완료(Web → S3 PUT, Service 엔드포인트): {title}")
 doc = re.search(r"/vault/(\d+)/edit[^<]*", r.text)
 m = re.search(rf"{re.escape(title)}.*?/vault/(\d+)/(?:edit|delete)", r.text, re.S)

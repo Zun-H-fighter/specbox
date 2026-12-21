@@ -1,18 +1,18 @@
-== e2e 16:37:26  http://specbox-alb-1706348526.us-east-1.elb.amazonaws.com  (사용자 id 1)
+== e2e 17:48:43  http://specbox-alb-1706348526.us-east-1.elb.amazonaws.com  (사용자 id 1)
   ✅ /health 200, DB 연결 확인: {'status': 'ok', 'db': 'ok'}
   ✅ 사용자 선택(쿠키 발급) 후 추천 화면으로 이동
   ✅ 추천 목록 표시, 공고 링크 2개
-     목록의 점수 표기: ['85', '35']
+     목록의 점수 표기: ['65', '32']
   ✅ 공고 상세 1: 출처 문구와 원문 링크 표시
   ✅ 지원 등록 → 체크리스트 화면 /applications/1
      체크리스트 진행률(업로드 전): 필수 3개 중 0개 준비됨
   ✅ 체크리스트에 공고문 기준 안내 문구 표시
-  ✅ 서류 업로드 완료(Web → S3 PUT, Service 엔드포인트): e2e-1797838648
-     process_document 작업이 큐에 들어감(문서 id 9). 큐·DLQ 확인은 infra/e2e.sh
+  ✅ 서류 업로드 완료(Web → S3 PUT, Service 엔드포인트): e2e-1797842925
+     process_document 작업이 큐에 들어감(문서 id 10). 큐·DLQ 확인은 infra/e2e.sh
      체크리스트 진행률(업로드 후): 필수 3개 중 0개 준비됨
 -- Worker 처리 확인: 큐가 비고(2분 이내) DLQ에는 아무것도 없어야 한다
-     16:37:48 jobs=0 dlq=0
-     16:38:08 jobs=0 dlq=0
+     17:49:05 jobs=0 dlq=0
+     17:49:25 jobs=0 dlq=0
   ✅ process_document가 처리되어 큐에서 삭제됨, DLQ 0건 (Worker가 Processing 엔드포인트로 원본을 읽음)
--- 시험 서류 9 삭제: HTTP 200
+-- 시험 서류 10 삭제: HTTP 200
 ✅ e2e 통과

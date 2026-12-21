@@ -344,3 +344,10 @@
 - MySQL 8.0.46 임시 DB에 친구의 원본 schema.sql을 적용하고 migrate_role_b 2회(추가 후 재실행 무시), scripts.seed 후 B_TEST_MYSQL=1 python -m pytest -q 실행. 129 passed, 6 subtests passed, 2 warnings, 건너뜀 0. PDF 등록→Worker→DB 기록→수정→삭제 및 늦게 도착한 작업 확인. AWS는 모의 테스트이며 실환경 미검증.
 - 문제 해결: 빈 DB에서는 추천 테스트에 공고가 없어 실패하므로 시드 후 전체 테스트 실행. A 코드, 친구의 웹 테스트 및 공통 체크리스트 화면은 수정하지 않음.
 - [ ] 캡처: 김정보 지원 건에서 근거 펼치기, 상태 배지와 알림. AWS Web/Processing 원본 접근 차이, 수집기 DB 차단, Web→Processing 차단, KMS, SNS, 실패 3회 후 DLQ.
+
+## 2026-12-21 [통합] 대복(B) feat/vault 병합 (B 영역 수정 포함 — 팀원에게 알릴 것)
+- 병합 대상: `origin/feat/vault`의 `6811d28`(서류 처리 메타데이터 `documents.processing_metadata`, pypdf PDF 검증, 설정명 통일 `SNS_TOPIC_ARN`/`ORIGINALS_BUCKET`/`QUEUE_MODE`, 리전 기본 us-east-1, 알림 스케줄러, `fail_test`). 충돌 3곳 해결: ① `worker/main.py` — 대복의 `job_mode()=="sqs"` 분기가 AWS Worker의 `--poll`(재시도 10초·DLQ ~74초·SIGTERM 처리, P0-I6에서 검증)을 가리므로 **`--poll`을 먼저 검사**하도록 순서 변경 ② `worker/notify.py` — 제 SNS 본문(`mail_lines`)과 대복의 설정명·리전 변경을 둘 다 살림 ③ `docs/WORKLOG.md` — 양쪽 기록 유지. 제 SNS 시험(`tests/test_notify_sns.py`)은 대복이 바꾼 오류 문구에 맞춰 수정.
+- 확인: `pytest -q` 141 passed. 배포 후 AWS: ① Worker AMI 재굽기(pypdf 포함, 이전 이미지는 PDF 업로드 시 ImportError→DLQ였을 것) ② Worker·Web 교체 ③ RDS에 `scripts/migrate_role_b.py` 실행(컬럼 추가, 재실행은 "이미 있습니다" — 멱등) ④ e2e(유효한 1페이지 PDF 업로드→Worker 검증→큐·DLQ 0) 통과 ⑤ 침해 가정 테스트 7/7. 로그 `docs/evidence/logs/P0-I8_e2e_after_merge.txt`, `verify_after_merge.txt`.
+- `scripts/e2e_aws.py`: 가짜 한 줄 PDF가 새 PDF 검증에서 거부되므로 pypdf로 만든 빈 1페이지 PDF를 올리도록 변경.
+- 알아 둘 점: 대복의 `scripts/role_b_scheduler.py`(알림 스케줄러)는 AWS에 배포하지 않았다. AWS의 알림 예약은 수집기의 `specbox-notify.timer`(09:00 KST)가 맡는다. 둘은 중복 방지 키·`sent_at` 덕분에 겹쳐도 한 번만 발송되지만 하나로 정리하는 편이 좋다.
+- 트러블슈팅: Worker 이미지에 `pypdf`가 없으면 PDF 서류가 처리 실패(DLQ)로 가는 것을 병합 전에 코드 읽기로 발견해 선제 대응(재굽기).
