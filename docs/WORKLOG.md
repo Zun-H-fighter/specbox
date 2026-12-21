@@ -351,3 +351,10 @@
 - `scripts/e2e_aws.py`: 가짜 한 줄 PDF가 새 PDF 검증에서 거부되므로 pypdf로 만든 빈 1페이지 PDF를 올리도록 변경.
 - 알아 둘 점: 대복의 `scripts/role_b_scheduler.py`(알림 스케줄러)는 AWS에 배포하지 않았다. AWS의 알림 예약은 수집기의 `specbox-notify.timer`(09:00 KST)가 맡는다. 둘은 중복 방지 키·`sent_at` 덕분에 겹쳐도 한 번만 발송되지만 하나로 정리하는 편이 좋다.
 - 트러블슈팅: Worker 이미지에 `pypdf`가 없으면 PDF 서류가 처리 실패(DLQ)로 가는 것을 병합 전에 코드 읽기로 발견해 선제 대응(재굽기).
+
+## 2026-12-21 [P0-I7 검증] AWS 수집기 첫 실제 수집
+- API 키를 SSM에 넣은 뒤 `systemctl start specbox-collector.service` → `list_calls=1 detail_calls=3 new=3 elapsed=4.3s`. 수집기는 원문을 S3에 쓰고 `ingest_postings`만 큐에 넣었으며, DB 저장과 추천 재계산은 Worker가 했다(수집기는 DB 접근 권한 없음 — 설계대로). 큐·DLQ 0, DB에 실제 공고 3건, 추천 점수 반영. 로그 `docs/evidence/logs/P0-I7_first_collect_aws.txt`.
+- 필터가 `ongoingYn=Y` + 정보통신 계열 NCS라 새 공고가 3건뿐이다. 국악방송 공고는 마감이 오늘(12/21)이라 내일부터 추천에서 빠진다(마감 지난 공고 제외 로직).
+### 트러블슈팅
+- 첫 시도 `403 Forbidden`: 가짜 키로 같은 URL을 로컬 PC와 수집기에서 호출해 둘 다 `SERVICE_KEY_IS_NOT_REGISTERED_ERROR`(403)를 내는 것을 확인 → AWS NAT IP 차단이 아니라 SSM에 저장한 키 값 문제(저장 값 길이 79자로 의심) → 키를 `.env` 값으로 다시 넣어 해결. 공공데이터포털은 잘못된 키에도 403을 준다.
+- [ ] 캡처: 수집기 journalctl의 `list_calls=1 detail_calls=3 new=3`, S3 `raw/` 객체 목록, 서비스 화면의 실제 공고 추천 목록(출처·원문 링크).
