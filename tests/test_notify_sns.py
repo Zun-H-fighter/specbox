@@ -46,5 +46,6 @@ def test_sns는_데모_허용_플래그가_없으면_거부(fake_sns, monkeypatc
 
 def test_토픽이_없으면_거부(fake_sns, monkeypatch):
     monkeypatch.delenv("B_SNS_TOPIC_ARN")
-    with pytest.raises(RuntimeError, match="B_SNS_TOPIC_ARN"):
+    monkeypatch.delenv("SNS_TOPIC_ARN", raising=False)
+    with pytest.raises(RuntimeError, match="SNS_TOPIC_ARN"):
         notify.send_message(ROW)

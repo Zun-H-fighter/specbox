@@ -96,13 +96,13 @@ def send_message(row):
         print(render_mail(row, label, setting("APP_BASE_URL", "http://localhost:8000")), flush=True)
     elif mode == "sns":
         import boto3
-        topic = setting("B_SNS_TOPIC_ARN")
+        topic = setting("SNS_TOPIC_ARN", setting("B_SNS_TOPIC_ARN"))
         if not topic:
-            raise RuntimeError("B_SNS_TOPIC_ARN 설정 필요")
+            raise RuntimeError("SNS_TOPIC_ARN 설정 필요")
         if setting("B_ALLOW_DEMO_SNS") != "1":
             raise RuntimeError("SNS 공용 토픽은 시연 전용입니다. B_ALLOW_DEMO_SNS=1 필요")
         # SNS Subject는 ASCII만 허용되어 고정 문구를 쓰고, 한글 상세는 본문(Message)에 둔다.
-        boto3.client("sns", region_name=setting("AWS_DEFAULT_REGION", "ap-northeast-2")).publish(
+        boto3.client("sns", region_name=setting("AWS_DEFAULT_REGION", "us-east-1")).publish(
             TopicArn=topic, Subject="SpecBox reminder",
             Message="\n".join([message, "", *mail_lines(row, label, setting("APP_BASE_URL", "http://localhost:8000"))]))
     else:

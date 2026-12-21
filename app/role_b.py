@@ -11,13 +11,13 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from .auth import current_user_id, user_row
-from .role_b_config import setting, today_kst, KST
+from .role_b_config import today_kst, KST
 from .role_b_db import transaction, lock_user
 from .checklist import (DOC_TYPES, CERT_TYPES, LANG_TYPES, EXAMS, GRADES, doc_exam,
                         normalize_exam, decode_json, reconcile, rebuild_active, required_items,
-                        match_items, EDITABLE_TYPES, normalize_user_rule)
+                        match_items, EDITABLE_TYPES, normalize_user_rule, check_demo_text)
 from .storage import save_file, delete_file, ALLOWED
-from .role_b_jobs import queue_document
+from .role_b_jobs import queue_document, job_mode
 from worker.notify import KIND_LABEL, reschedule_reissue
 
 router = APIRouter()
@@ -50,7 +50,7 @@ def page(request, name, **values):
         "types": DOC_TYPES, "states": STATES, "statuses": STATUS, "notification_kinds": KIND_LABEL,
         "user": user_row(request), "safe_url": safe_url, "exam": doc_exam, "exam_types": EXAMS, "kst": display_kst,
         "cert_types": CERT_TYPES, "lang_types": LANG_TYPES,
-        "queue_mode": setting("B_DOCUMENT_JOB_MODE", "local") == "sqs", **values})
+        "queue_mode": True, **values})
 
 def redirect(path):
     return RedirectResponse(path, status_code=303)
@@ -62,7 +62,7 @@ def queue_after_save(user_id, doc_id):
     try:
         queue_document(user_id, doc_id)
     except Exception:
-        log.exception("Document %s saved but SQS publish failed", doc_id)
+        log.exception("Document %s saved but queue publish failed", doc_id)
         fail("서류 정보는 저장되었지만 처리 요청 전송이 실패했습니다. 금고로 돌아가 재처리 요청을 누르세요.", 502)
 
 def get_owned(cur, table, item_id, user_id):
@@ -75,6 +75,10 @@ def get_owned(cur, table, item_id, user_id):
     return row
 
 def validate_document(doc_type, title, issued_on, expires_on, exam_name, score_value, link_url):
+    try:
+        check_demo_text(title, link_url, score_value)
+    except ValueError as exc:
+        fail(str(exc))
     title = title.strip()
     if doc_type not in DOC_TYPES or not title or len(title) > 200:
         fail("서류 종류 및 제목을 확인하세요.")
@@ -129,11 +133,13 @@ def index(request: Request, user_id: int = Depends(current_user)):
     return page(request, "index.html", postings=postings, document_count=document_count, active_count=active_count)
 
 @router.get("/vault", response_class=HTMLResponse)
-def vault(request: Request, user_id: int = Depends(current_user)):
+def vault(request: Request, new: bool = False, user_id: int = Depends(current_user)):
     with transaction() as cur:
         cur.execute("SELECT * FROM documents WHERE user_id=%s ORDER BY id DESC", (user_id,))
         docs = cur.fetchall()
-    return page(request, "vault.html", docs=docs, edit=None)
+    for doc in docs:
+        doc["processing_metadata"] = decode_json(doc.get("processing_metadata"), {}) or {}
+    return page(request, "vault.html", docs=docs, edit=None, new=new)
 
 @router.get("/vault/{doc_id}/edit", response_class=HTMLResponse)
 def edit_document(doc_id: int, request: Request, user_id: int = Depends(current_user)):
@@ -197,10 +203,11 @@ def update_document(
 
 @router.post("/vault/{doc_id}/process")
 def retry_document(doc_id: int, user_id: int = Depends(current_user)):
-    if setting("B_DOCUMENT_JOB_MODE", "local") != "sqs":
-        fail("재처리 요청은 SQS 모드에서 사용할 수 있습니다.")
+    job_mode()  # 잘못된 큐 설정은 실패로 처리
     with transaction() as cur:
-        get_owned(cur, "documents", doc_id, user_id)
+        doc = get_owned(cur, "documents", doc_id, user_id)
+        if not doc.get("s3_key") and not doc.get("link_url"):
+            fail("원본이나 링크가 없는 시드 서류는 재처리할 수 없습니다.")
     queue_after_save(user_id, doc_id)
     return redirect("/vault")
 
@@ -277,7 +284,7 @@ def manual_check(app_id: int, item_id: int, state: str = Form(...), user_id: int
         row = get_owned(cur, "applications", app_id, user_id)
         if row["status"] != "active":
             fail("진행 중인 지원 건만 수정 가능합니다.")
-        cur.execute("SELECT id FROM checklist_items WHERE id=%s AND application_id=%s AND doc_type='other'",
+        cur.execute("SELECT id FROM checklist_items WHERE id=%s AND application_id=%s AND doc_type='other' AND state<>'excluded'",
                     (item_id, app_id))
         if not cur.fetchone():
             fail("기타 항목만 수동 체크할 수 있습니다.", 404)
@@ -302,12 +309,14 @@ def update_item_rule(
         cur.execute("SELECT required_docs FROM postings WHERE id=%s", (row["posting_id"],))
         source_items = required_items(cur.fetchone()["required_docs"])
         cur.execute("SELECT * FROM checklist_items WHERE application_id=%s ORDER BY id", (app_id,))
-        matched = match_items(source_items, cur.fetchall())
+        matched = match_items(source_items, [r for r in cur.fetchall() if r.get("origin", "auto") == "auto"])
         chosen = next((entry for entry in matched if entry[1] and entry[1]["id"] == item_id), None)
         if chosen is None:
             fail("체크리스트 항목이 변경되었습니다. 화면을 새로 고침하세요.", 404)
         source, existing, _ = chosen
         kind = source["doc_type"]
+        if existing.get("state") == "excluded":
+            fail("다시 포함한 뒤 조건을 수정하세요.", 409)
         if source["rule"] or kind not in EDITABLE_TYPES:
             fail("공고에 명시된 조건은 변경할 수 없습니다.", 403)
         try:

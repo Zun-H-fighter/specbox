@@ -55,6 +55,8 @@
 ### 3-1. DB
 `db/schema.sql`이 기준. 7개 테이블: `users`, `postings`, `recommendations`, `documents`, `applications`, `checklist_items`, `notifications`.
 
+P1-B5: `documents.processing_metadata` (nullable JSON)은 Processing 검증 후 `size_bytes`, `extension`, `pdf_pages`, `validated_at` 및 링크 전용 여부를 기록한다. 기존 DB는 `db/migrations/role_b_processing_metadata.sql`을 한 번 적용한다.
+
 **P0-C1에서 반영한 것 (2026-12-20)**
 - `users.desired_fields`는 JSON **객체**로 쓴다: `{"ncs": ["R600020"], "regions": ["R3024"], "edu": "R7050"}`. (기존 "JSON 배열" 설명은 폐기)
 - `users.skills`는 보유 자격증·키워드 문자열 배열: `["정보처리기사", "AWS", "Python"]`.

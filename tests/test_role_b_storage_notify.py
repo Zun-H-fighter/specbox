@@ -13,14 +13,14 @@ from app.role_b_jobs import make_job
 
 class StorageTests(unittest.TestCase):
     def test_save_delete(self):
-        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ,{"LOCAL_STORAGE_DIR":root,"STORAGE_MODE":"local"}):
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ,{"STORAGE_ROOT":root,"STORAGE_MODE":"local"}):
             key=save_file(1,2,io.BytesIO(b"demo"),".PDF")
             self.assertEqual(key,"1/2.pdf")
-            self.assertEqual((Path(root)/key).read_bytes(),b"demo")
+            self.assertEqual((Path(root)/"originals"/key).read_bytes(),b"demo")
             delete_file(key)
-            self.assertFalse((Path(root)/key).exists())
+            self.assertFalse((Path(root)/"originals"/key).exists())
     def test_limits(self):
-        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ,{"LOCAL_STORAGE_DIR":root,"STORAGE_MODE":"local"}):
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ,{"STORAGE_ROOT":root,"STORAGE_MODE":"local"}):
             for data in (b"", b"x"*(MAX_BYTES+1)):
                 with self.assertRaises(ValueError):
                     save_file(1,2,io.BytesIO(data),".txt")

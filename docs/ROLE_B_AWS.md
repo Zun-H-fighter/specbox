@@ -41,9 +41,9 @@
 
 ## 2. KMS/SNS
 
-- 원본 버킷에 SSE-KMS 설정. 환경변수 B_S3_ENCRYPTION=aws:kms, 필요 시 B_KMS_KEY_ID.
+- 원본 버킷에 SSE-KMS 설정. 기본 버킷 암호화를 사용한다. 명시적 설정이 필요한 경우 B_S3_ENCRYPTION=aws:kms, 필요 시 B_KMS_KEY_ID.
 - 사용한 키 정책 및 주체 권한을 검토합니다. 단일 PutObject 암호화에 필요한 KMS 권한과 GetObject 복호화 권한은 역할에 맞춰 분리합니다. AWS Academy에서 지원하지 않을 경우 팀 명세에 따라 SSE-S3(AES256)로 변경하고 한계를 기록합니다.
-- SNS 시연 토픽을 만들고 이메일 구독 승인. NOTIFY_MODE=sns, B_SNS_TOPIC_ARN, B_ALLOW_DEMO_SNS=1. SNS Publish 권한은 Worker에만 부여합니다.
+- SNS 시연 토픽을 만들고 이메일 구독 승인. NOTIFY_MODE=sns, SNS_TOPIC_ARN, B_ALLOW_DEMO_SNS=1. SNS Publish 권한은 Worker에만 부여합니다.
 - 공용 토픽은 테스트 이메일 전용입니다. 실제 사용자별 구독/발송 동의는 별도 공동 설계 대상입니다.
 
 ## 3. SQS/DLQ
@@ -53,9 +53,9 @@
 - Service(발행): 필요한 큐의 SendMessage.
 - Processing(소비): 필요한 큐의 ReceiveMessage, DeleteMessage, ChangeMessageVisibility 등. 실제 공유 Worker는 job_type 키로 한 번만 분기합니다.
 - Lab에서 SQS Interface Endpoint가 허용되는지 팀원과 테스트. 실패 시 팀 문서의 NAT 대안을 공동 결정합니다.
-- 공유 Worker는 docs/ROLE_B_RUN.md의 B dispatch 연결을 사용합니다. 독립 B poller는 B 전용 테스트 큐에서만 B_QUEUE_IS_B_ONLY=1로 실행합니다.
-- Worker visibility timeout 120초 예시, 실제 처리량에 맞게 조정. 긴 작업 중 lease 만료로 중복 수신될 수 있으므로 작업 시간에 맞춰 팀원이 연장 정책을 적용해야 합니다.
-- B 전용 시연 큐에서 의도적 실패 브랜치 B_ALLOW_DEMO_FAILURE=1, `python -m scripts.role_b_job process_document --demo-fail --enqueue`를 1회 실행. Worker가 예외에서 메시지를 삭제하지 않고 수신 3회 이후 DLQ로 이동하는지 확인합니다. 데모 종료 후 실패 옵션 해제.
+- 공유 Worker는 QUEUE_MODE=sqs, SQS_QUEUE_URL을 설정하고 `python -m worker.main`으로 실행합니다. 독립 B poller는 B 전용 테스트 큐에서만 B_QUEUE_IS_B_ONLY=1로 실행합니다.
+- 공유 Worker visibility timeout 300초, 실제 처리량에 맞게 조정. 긴 작업 중 lease 만료로 중복 수신될 수 있으므로 작업 시간에 맞춰 팀원이 연장 정책을 적용해야 합니다.
+- 팀과 합의한 시연 큐에서 `python -m scripts.role_b_job fail_test --enqueue`를 1회 실행. Worker가 예외에서 메시지를 삭제하지 않고 수신 3회 이후 DLQ로 이동하는지 확인합니다. 실패 작업은 로컬 큐에 넣지 않고 SQS 시연용 큐에서만 실행합니다.
 - 09:00 KST (00:00 UTC) 시점에 스케줄러가 send_notifications를 발행. requested_at은 실제 UTC 발행 시각, attempt는 1. 오래 지연된 과거 날짜 알림은 MVP에서 자동 재발송하지 않습니다.
 
 ## 4. 시연 검증표 (실제 실행 후 증거 기록)
@@ -68,9 +68,10 @@
 | SNS 시연 발송 | 메일 수신 | 토픽 구독 상태 및 테스트 이메일 |
 | 같은 알림 재계산/재발송 | 추가 예약/정상 재발송 없음 | notifications 테이블의 dedup_key와 sent_at 및 콘솔 로그 |
 | B 전용 테스트 큐의 실패 작업 | 3회 수신 후 DLQ | redrive 설정, Worker 로그, DLQ 메시지 |
-| Web 침해 가정 DB 접속 차단 | 직접 연결 불가(합의된 구조에서만) | Web/API/Worker 분리 및 SG 구성, 실패 로그 |
+| 수집기 DB 접속 차단 | 수집기에서 RDS 3306 연결 실패 | 보안 그룹 및 결과 |
+| Web → Processing | 직접 연결 실패 | 경로 및 결과 |
 
-**공통 명세 확인 필요:** 팀 역할 문서는 Web/API와 Worker가 RDS:3306을 사용할 수 있다고 명시하는 동시에 침해된 Web의 DB 접속 차단을 요구합니다. 현재 로컬 FastAPI 서버는 DB를 직접 사용하므로 동일 서버의 RDS 접속을 막았다고 시연할 수 없습니다. 외부 Web과 내부 API/Processing을 분리하고 Web에 DB 호스트/자격증명/DB SG 접근 권한을 부여하지 않는 등 실제 공통 배포 구조를 팀원과 확정해야 합니다. 지정 공동 인프라 관리자가 설정을 변경하고 검증합니다. 앱 코드만으로 방화벽 검증을 대체하지 않습니다.
+최신 SPEC 기준 Web과 Worker는 RDS에 접근하고 수집기는 차단한다. Web 원본 읽기 거부와 Processing 원본 읽기 성공을 같은 가상 객체로 검증한다. 오전 9시 알림 발행은 scripts.role_b_scheduler 또는 팀 예약 작업 중 하나를 사용한다.
 이 가이드는 정책을 실행한 것이 아니며 실제 계정에서 검증해야 합니다. 테스트용 가상 파일만 사용합니다.
 
 ## AWS 공식 참고 자료
