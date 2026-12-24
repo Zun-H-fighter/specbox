@@ -70,6 +70,16 @@ if [[ -n "$status" ]]; then
     for i in $(seq 1 90); do status=$(db_field DBInstanceStatus); [[ "$status" == "stopped" ]] && break; sleep 10; done
   fi
   if [[ "$status" == "stopped" ]] && (( ! DRY )); then aws rds start-db-instance --db-instance-identifier "$DBID" >/dev/null; say "  중지 상태라 시작함"; fi
+elif snap=$(q aws rds describe-db-snapshots --db-instance-identifier "$DBID" --snapshot-type manual \
+    --query 'reverse(sort_by(DBSnapshots[?starts_with(DBSnapshotIdentifier,`specbox-db-final-`) && Status==`available`],&SnapshotCreateTime))[0].DBSnapshotIdentifier' 2>/dev/null) && [[ -n "$snap" && "$snap" != "None" ]]; then
+  # down-rds.sh --delete 로 지운 뒤: 최신 최종 스냅샷에서 복원(데이터·마스터 비밀번호 유지, 주소는 바뀜 → 아래 4단계에서 SSM 갱신)
+  if (( DRY )); then say "+ 스냅샷 $snap 에서 복원할 예정"
+  else
+    aws rds restore-db-instance-from-db-snapshot --db-instance-identifier "$DBID" --db-snapshot-identifier "$snap" \
+      --db-instance-class db.t3.micro --db-subnet-group-name "$SUBNET_GROUP" --vpc-security-group-ids "$SG_RDS" \
+      --no-publicly-accessible --no-multi-az --tags Key=Project,Value=specbox Key=Name,Value="$DBID" >/dev/null
+    say "+ 스냅샷 $snap 에서 복원 요청, available 대기 중(5~15분)…"
+  fi
 elif (( DRY )); then say "+ $DBID 만들 예정 (mysql 8.0 / db.t3.micro / 20GB gp3 / 단일 AZ / 비공개 / 백업 보존 0일)"
 else
   umask 077; tmp2=$(mktemp); trap 'rm -f "${tmp:-}" "$tmp2"' EXIT
