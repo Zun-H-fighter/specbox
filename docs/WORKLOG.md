@@ -370,3 +370,4 @@
 - 코드: `infra/down-rds.sh --delete`(최종 스냅샷 `specbox-db-final-<시각>` + 삭제, `--dry-run` 지원), `infra/up-rds.sh`는 인스턴스가 없고 해당 스냅샷이 있으면 최신 것에서 복원(접속 주소는 바뀌며 4단계가 SSM `/specbox/db_host` 갱신). `down.sh` 기본 동작(중지)은 그대로.
 - 확인 방법: `--delete --dry-run` 계획 출력, `tests/test_infra_guard.py` 6개 통과. 사람이 `down-rds.sh --delete` 실행 → 스냅샷 `specbox-db-final-20261224-141146`(20GB) `available`, 인스턴스 사라짐.
 - **실행 못 한 것**: 스냅샷 복원 경로(`up-rds.sh`)는 아직 한 번도 실제로 돌려보지 않았다. 복원 후 백업 보존 기간이 0일이 아닐 수 있다. 다시 쓸 때 `up.sh` 후 `verify.sh`·`e2e.sh`로 확인할 것.
+- AMI 정리(2026-12-24): 오래된 Worker AMI 2개(`specbox-worker-20261220-205201`, `-20261221-164926`)와 각 스냅샷을 삭제. 삭제 전 `state.env`의 `WORKER_AMI`와 `specbox-worker-lt` 최신·기본 버전이 남긴 AMI(`ami-015fdd6f31a98c6a0`, `-20261221-173350`)를 가리키는 것을 확인했다. 남은 것: AMI 1개 + 스냅샷 1개(12GB).
